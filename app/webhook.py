@@ -147,9 +147,9 @@ async def telegram_admin(request: Request):
     
     return Response(status_code=200)
 
-@app.get("/")
-async def root():
-    return {"status": "ok", "message": "SEABLUU Bot is running"}
+# Публичный сайт: лендинг на "/", оферта на "/offer"
+from app.site import router as site_router
+app.include_router(site_router)
 
 @app.get("/health")
 async def health():

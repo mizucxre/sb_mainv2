@@ -1,0 +1,101 @@
+{# Маскот SEABLUU Helper — глянцевая голубая медузка. Позы переключаются атрибутом data-scene на .mascot #}
+{% macro tube(d) -%}
+<path class="tb" d="{{ d }}"/><path class="tm" d="{{ d }}"/><path class="th" d="{{ d }}"/>
+{%- endmacro %}
+<svg class="mascot-svg" viewBox="0 0 220 240" overflow="visible" aria-hidden="true">
+  <defs>
+    <clipPath id="mClip"><path d="M22 116C22 52 62 22 110 22s88 30 88 94c0 18-12 30-30 30H52c-18 0-30-12-30-30z"/></clipPath>
+  </defs>
+
+  {# звёздочки для жонглирования — за телом #}
+  <g class="prop prop-stars">
+    <g class="orbit">
+      <path class="st st1" d="M110 -42l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z"/>
+      <path class="st st2" d="M110 -42l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z" transform="rotate(120 110 100)"/>
+      <path class="st st3" d="M110 -42l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z" transform="rotate(240 110 100)"/>
+    </g>
+  </g>
+
+  {# щупальца-трубочки #}
+  <g class="tentacles">
+    <g class="tent" style="--i:0; --ox: 72px; --oy: 140px">{{ tube("M72 140c-6 24-14 42-28 50-7 4-12-3-6-8") }}</g>
+    <g class="tent" style="--i:1; --ox: 90px; --oy: 142px">{{ tube("M90 142c-3 26 2 44-5 64") }}</g>
+    <g class="tent" style="--i:2; --ox: 104px; --oy: 144px">{{ tube("M104 144c0 30-4 50 0 70") }}</g>
+    <g class="tent" style="--i:3; --ox: 116px; --oy: 144px">{{ tube("M116 144c0 30 4 50 0 70") }}</g>
+    <g class="tent" style="--i:4; --ox: 130px; --oy: 142px">{{ tube("M130 142c3 26-2 44 5 64") }}</g>
+    <g class="tent" style="--i:5; --ox: 148px; --oy: 140px">{{ tube("M148 140c6 24 14 42 28 50 7 4 12-3 6-8") }}</g>
+  </g>
+
+  {# коробка — перед щупальцами #}
+  <g class="prop prop-box">
+    <path d="M62 152h96l-6 60H68z" fill="#e2ad73" stroke="#0e2350" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M58 152l10-16h84l10 16z" fill="#f0c58f" stroke="#0e2350" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M102 136h16v76h-16z" fill="#ff9fbd" opacity=".9"/>
+    <text x="110" y="190" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="900" font-size="15" fill="#8a5526" transform="rotate(-4 110 190)">SB</text>
+  </g>
+
+  {# руки — крайние щупальца, закрученные наружу #}
+  <g class="arm arm-l">{{ tube("M54 134c-12 18-22 30-36 30-9 0-11-8-4-12") }}</g>
+
+  {# тело #}
+  <g class="body">
+    <path d="M22 116C22 52 62 22 110 22s88 30 88 94c0 18-12 30-30 30H52c-18 0-30-12-30-30z" fill="#4cb8f6"/>
+    <g clip-path="url(#mClip)">
+      <path d="M150 30c34 16 52 46 52 92v30H120c40-18 54-62 30-122z" fill="#35a2ea"/>
+      <rect x="10" y="130" width="200" height="24" fill="#2b93df"/>
+    </g>
+    <path d="M44 86c2-24 16-42 36-50" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="94" cy="34" r="4.5" fill="#fff"/>
+    <path d="M22 116C22 52 62 22 110 22s88 30 88 94c0 18-12 30-30 30H52c-18 0-30-12-30-30z" fill="none" stroke="#0e2350" stroke-width="4" stroke-linejoin="round"/>
+
+    <g class="party-hat">
+      <path d="M94 28l20-46 18 42z" fill="#ff9fbd" stroke="#0e2350" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="114" cy="-20" r="6.5" fill="#ffd36b" stroke="#0e2350" stroke-width="2.5"/>
+      <path d="M102 12l18-5M99 20l26-7" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    </g>
+
+    <g class="face">
+      <ellipse class="blush" cx="62" cy="120" rx="13" ry="8.5" fill="#ff9fb8"/>
+      <ellipse class="blush" cx="158" cy="120" rx="13" ry="8.5" fill="#ff9fb8"/>
+      <g class="eyes-open">
+        <ellipse cx="82" cy="102" rx="10.5" ry="12" fill="#0e2350"/>
+        <ellipse cx="138" cy="102" rx="10.5" ry="12" fill="#0e2350"/>
+        <g class="pupil-shine" fill="#fff"><circle cx="85.5" cy="97" r="3.6"/><circle cx="141.5" cy="97" r="3.6"/><circle cx="79" cy="107" r="1.6"/><circle cx="135" cy="107" r="1.6"/></g>
+      </g>
+      <g class="eyes-closed" fill="none" stroke="#0e2350" stroke-width="4.5" stroke-linecap="round">
+        <path d="M72 104q10-12 20 0"/><path d="M128 104q10-12 20 0"/>
+      </g>
+      <path class="mouth" d="M96 118q14 14 28 0" fill="none" stroke="#0e2350" stroke-width="4.5" stroke-linecap="round"/>
+      <ellipse class="mouth-o" cx="110" cy="123" rx="7" ry="8" fill="#0e2350"/>
+    </g>
+  </g>
+
+  {# правая рука + предметы #}
+  <g class="arm arm-r">
+    {{ tube("M166 134c12 18 22 30 36 30 9 0 11-8 4-12") }}
+    <g class="prop prop-glass">
+      <circle cx="214" cy="146" r="16" fill="#e8f7ff" fill-opacity=".7" stroke="#0e2350" stroke-width="4.5"/>
+      <path d="M205 138q5-6 13-4" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+      <path d="M203 158l-10 12" stroke="#8a5526" stroke-width="7" stroke-linecap="round"/>
+    </g>
+    <g class="prop prop-phone">
+      <rect x="196" y="122" width="34" height="56" rx="8" fill="#0e2350"/>
+      <rect x="200" y="129" width="26" height="40" rx="4" fill="#bfe6fb"/>
+      <rect x="203" y="136" width="20" height="7" rx="3.5" fill="#fff"/>
+      <rect x="203" y="147" width="14" height="7" rx="3.5" fill="#34aef5"/>
+      <circle class="ping" cx="228" cy="124" r="7" fill="#ff8fb3" stroke="#0e2350" stroke-width="2.5"/>
+    </g>
+    <g class="prop prop-coin">
+      <g class="coin">
+        <circle cx="214" cy="140" r="17" fill="#ffd36b" stroke="#0e2350" stroke-width="3.5"/>
+        <text x="214" y="147" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="900" font-size="18" fill="#a8750b">₸</text>
+      </g>
+    </g>
+  </g>
+
+  {# сердечко «доверие» #}
+  <g class="prop prop-heart">
+    <path d="M110 176c-14-20-46-6-30 18l30 26 30-26c16-24-16-38-30-18z" fill="#ff8fb3" stroke="#0e2350" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M90 186q4-8 12-8" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none" opacity=".85"/>
+  </g>
+</svg>

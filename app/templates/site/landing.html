@@ -1,0 +1,306 @@
+{% extends "site/_base.html" %}
+{% block title %}SEABLUU shoppe — стафф из Кореи, Китая, Японии и США{% endblock %}
+{% block description %}Выкупаем альбомы, карты и мерч в Корее, Китае, Японии и США. Коробки приезжают в Астану, отправляем по Казахстану и России. Отслеживание заказа в Telegram-боте.{% endblock %}
+
+{% macro scribble() -%}
+<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 14C40 4 70 18 100 10s70-6 97 2"/></svg>
+{%- endmacro %}
+{% macro bubbles(n=7) -%}
+<div class="bubbles" aria-hidden="true">
+  {% for i in range(n) %}<i style="--x: {{ (i * 37 + 11) % 97 }}%; --s: {{ 6 + (i * 5) % 14 }}px; --t: {{ 8 + (i * 3) % 7 }}s; --d: -{{ (i * 1.7) | round(1) }}s"></i>{% endfor %}
+</div>
+{%- endmacro %}
+{% macro fish(y, t, d, color="#fff", flip=False) -%}
+<svg class="fish" viewBox="0 0 60 30" style="--y: {{ y }}; --t: {{ t }}s; --d: {{ d }}s" aria-hidden="true">
+  <path d="M8 15c8-11 26-12 36 0-10 12-28 11-36 0z" fill="{{ color }}"/><path d="M44 15l14-9v18z" fill="{{ color }}"/><circle cx="17" cy="13" r="2" fill="#0a1c46"/>
+</svg>
+{%- endmacro %}
+
+{% block content %}
+{# ---------- 0 м: поверхность ---------- #}
+<section class="zone z-hero" id="top" data-scene="hello" data-label="поверхность">
+  <div class="rays" aria-hidden="true"></div>
+  {{ bubbles(6) }}
+  <div class="wrap">
+    <div class="hero">
+      <div class="reveal">
+        <span class="kicker">привет, это seabluu shoppe ✿</span>
+        <h1 style="margin-top: 14px">стафф из‑за моря <span class="soft">прямо в&nbsp;твои руки</span></h1>
+        <p class="hero-sub">Выкупаем альбомы, карты и мерч за рубежом, везём в Астану и отправляем по Казахстану и России. Сопровождаем каждый заказ до самого получения.</p>
+        <div class="hero-cta">
+          <a class="btn btn-ocean" href="https://t.me/seabluushop" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M21.5 3.5 2.8 10.7c-.9.4-.9 1.6 0 1.9l4.6 1.5 1.8 5.6c.3.8 1.3 1 1.9.4l2.6-2.5 4.8 3.5c.7.5 1.7.1 1.9-.7l3-15.2c.2-1-.8-1.9-1.9-1.7Z"/><path d="m7.4 14 10-6.6"/></svg>
+            открыть канал
+          </a>
+          <a class="btn" href="https://t.me/seabluu_helper_bot" target="_blank" rel="noopener">отследить заказ</a>
+        </div>
+        <div class="countries" aria-label="Откуда заказываем">
+          <span class="tag"><b>KR</b>Корея</span>
+          <span class="tag"><b>CN</b>Китай</span>
+          <span class="tag"><b>JP</b>Япония</span>
+          <span class="tag"><b>US</b>США</span>
+        </div>
+        <a class="dive-hint" href="#stuff">
+          <svg viewBox="0 0 26 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="2" y="2" width="22" height="34" rx="11"/><path d="M13 10v8"/></svg>
+          листай вниз — ныряем вместе
+        </a>
+      </div>
+      <div class="logo-card reveal">
+        <span class="tape blue"></span>
+        <img src="/static/img/logo.webp" width="640" height="640" alt="Логотип SEABLUU shoppe">
+        <span class="note">коробки едут в Астану!</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ---------- 15 м: что можно заказать ---------- #}
+<section class="zone z-stuff" id="stuff" data-scene="search" data-label="что заказать">
+  {{ bubbles(5) }}
+  <div class="wrap">
+    <div class="reveal">
+      <span class="kicker">−15 м · что можно заказать</span>
+      <h2>всё, что <span class="scribble">хочется{{ scribble() }}</span></h2>
+      <p class="lead">В канале выходят посты-разборы и «солянки»: записываешься комментарием, оплачиваешь — и позиция твоя. Не нашёл нужное — просто попроси.</p>
+    </div>
+    <div class="stickers cols-3">
+      <article class="sticker reveal">
+        <span class="tape"></span>
+        <div class="ico"><svg viewBox="0 0 32 32" fill="none" stroke="#0e2350" stroke-width="2.5" stroke-linejoin="round"><rect x="5" y="7" width="22" height="18" rx="3"/><path d="M16 7v18M5 16h22"/></svg></div>
+        <h3>разборы</h3>
+        <p>Общий заказ: набор делится между участниками, и каждый платит только за свою позицию — карту, альбом или мерч.</p>
+      </article>
+      <article class="sticker reveal">
+        <span class="tape yellow"></span>
+        <div class="ico" style="background:#fdf3d3"><svg viewBox="0 0 32 32" fill="none" stroke="#0e2350" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 27s-10-6-10-13a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 7-10 13-10 13z"/></svg></div>
+        <h3>личный заказ</h3>
+        <p>Хочешь конкретную вещь из Кореи, Китая, Японии или США — оформим выкуп лично под тебя.</p>
+      </article>
+      <article class="sticker reveal">
+        <span class="tape blue"></span>
+        <div class="ico" style="background:#fde3ec"><svg viewBox="0 0 32 32" fill="none" stroke="#0e2350" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l3.4 7 7.6 1.1-5.5 5.4 1.3 7.6L16 21.5l-6.8 3.6 1.3-7.6L5 12.1l7.6-1.1z"/></svg></div>
+        <h3>виш-пост</h3>
+        <p>Оставь в комментариях, что ищешь, — админы найдут и предложат по самой низкой цене.</p>
+        <a class="more" href="https://t.me/seabluushop/1719" target="_blank" rel="noopener">написать вишку →</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+{# ---------- 40 м: путь коробки ---------- #}
+<section class="zone z-how" id="how" data-scene="box" data-label="как это работает">
+  {{ bubbles(6) }}
+  {{ fish("18%", 30, -6) }}
+  <div class="wrap">
+    <div class="reveal">
+      <span class="kicker">−40 м · как это работает</span>
+      <h2>путь коробки</h2>
+      <p class="lead">От комментария под постом до посылки у тебя дома — пять шагов.</p>
+    </div>
+    <div class="route">
+      <div class="step reveal"><span class="step-num"></span><div class="sticker"><h3>записываешься</h3><p>Оставляешь комментарий под постом разбора. Запись фиксируем по скриншоту, отменить её нельзя.</p></div></div>
+      <div class="step reveal"><span class="step-num"></span><div class="sticker"><h3>оплачиваешь до дедлайна</h3><p>Целиком или в рассрочку, если сказал о ней сразу при записи.</p></div></div>
+      <div class="step reveal"><span class="step-num"></span><div class="sticker"><h3>мы выкупаем</h3><p>Заказ едет от продавца на наш адрес в Корее, Китае или Японии.</p></div></div>
+      <div class="step reveal"><span class="step-num"></span><div class="sticker"><h3>коробка летит в Казахстан</h3><p>Приезжает в Астану, а фото и видео прибытия появляются в канале отчётов.</p></div></div>
+      <div class="step reveal"><span class="step-num"></span><div class="sticker"><h3>стафф у тебя</h3><p>Отправим по Казахстану или России. После прибытия стафф ждёт тебя 45 дней.</p></div></div>
+    </div>
+  </div>
+</section>
+
+{# ---------- 70 м: учёты ---------- #}
+<section class="zone z-group on-deep" id="price" data-scene="juggle" data-label="учёты" data-deep>
+  {{ bubbles(7) }}
+  {{ fish("70%", 24, -14, "#bfe6fb") }}
+  <div class="wrap">
+    <div class="reveal">
+      <span class="kicker">−70 м · сколько стоит</span>
+      <h2>учёты <span class="scribble">без сюрпризов{{ scribble() }}</span></h2>
+      <p class="lead">Фиксированная плата за оформление заказа до наших адресов в Корее, Китае и Японии.</p>
+    </div>
+    <div class="prices">
+      <div class="price reveal"><div class="what">личный заказ</div><div class="sum">1000 ₸<small>/ 180 ₽</small></div></div>
+      <div class="price reveal"><div class="what">общий заказ</div><div class="sum">1200 ₸<small>/ 200 ₽</small></div></div>
+      <div class="price reveal"><div class="what">большой стафф</div><div class="sum">2000 ₸<small>/ 360 ₽</small></div></div>
+    </div>
+    <p class="fine reveal">Доставка до Казахстана и по стране оплачивается отдельно. Курс и актуальные цены — в <a href="https://t.me/seabluushop/3" target="_blank" rel="noopener">инфо-посте</a> и в постах разборов.</p>
+  </div>
+</section>
+
+{# ---------- 100 м: трекинг ---------- #}
+<section class="zone z-track on-deep" id="track" data-scene="phone" data-label="трекинг" data-deep>
+  {{ bubbles(6) }}
+  <div class="wrap">
+    <div class="track">
+      <div class="reveal">
+        <span class="kicker">−100 м · где мой заказ?</span>
+        <h2>спроси <span class="scribble">бота{{ scribble() }}</span></h2>
+        <p class="lead">В Telegram-боте можно в любой момент узнать статус заказа и подписаться на обновления — бот сам напишет, когда коробка двинется дальше.</p>
+        <div class="how-track">
+          <ol>
+            <li><span class="n">1</span><span>Открой <b>@seabluu_helper_bot</b></span></li>
+            <li><span class="n">2</span><span>Напиши номер разбора: <span class="code">KR-1234</span> или <span class="code">CN-1234</span></span></li>
+            <li><span class="n">3</span><span>Нажми «Подписаться» — и жди новостей</span></li>
+          </ol>
+        </div>
+        <div class="hero-cta" style="margin-top: 30px">
+          <a class="btn btn-pink" href="https://t.me/seabluu_helper_bot" target="_blank" rel="noopener">открыть бота</a>
+        </div>
+      </div>
+      <div class="phone reveal" aria-hidden="true">
+        <div class="screen">
+          <div class="chat-head">
+            <img src="/static/img/logo-256.webp" alt="">
+            <div><b>SEABLUU Helper</b><small>бот</small></div>
+          </div>
+          <div class="chat" id="demoChat">
+            <div class="msg me">KR-1234</div>
+            <div class="msg bot">
+              📦 Заказ <b>KR-1234</b>
+              <span class="st" id="demoStatus">{{ statuses[0] }}</span>
+              <span class="track-bar" id="demoBar">{% for s in statuses %}<i></i>{% endfor %}</span>
+              <span class="sub">🔔 Подписаться на обновления</span>
+            </div>
+          </div>
+          <div class="chat-input">Сообщение</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ---------- 130 м: рассрочка ---------- #}
+<section class="zone z-split on-deep" id="split" data-scene="coin" data-label="рассрочка" data-deep>
+  {{ bubbles(5) }}
+  {{ fish("30%", 34, -20, "#7ccbf2") }}
+  <div class="wrap">
+    <div class="reveal">
+      <span class="kicker">−130 м · рассрочка</span>
+      <h2>можно по частям</h2>
+      <p class="lead">Если сразу оплатить неудобно — договоримся. В рассрочку мы вкладываем свои деньги, поэтому есть пара правил.</p>
+    </div>
+    <div class="rules">
+      <div class="rule reveal"><span class="big">40%</span><div><b>минимальная предоплата</b><p>Остальное — до даты, которую назовёшь при записи.</p></div></div>
+      <div class="rule reveal"><span class="big">2</span><div><b>активные рассрочки</b><p>Не больше двух сразу. Чтобы взять новую, закрой предыдущую.</p></div></div>
+      <div class="rule reveal"><span class="big">сразу</span><div><b>говори при записи</b><p>После выхода оплаты рассрочку могут не дать — тогда позицию нужно оплатить целиком.</p></div></div>
+      <div class="rule reveal"><span class="big">1-й</span><div><b>приоритет без рассрочки</b><p>Если на позицию двое, её получит тот, кто платит сразу.</p></div></div>
+    </div>
+    <p class="fine reveal"><a href="https://t.me/seabluushop/14840" target="_blank" rel="noopener">Все правила рассрочки →</a></p>
+  </div>
+</section>
+
+{# ---------- 160 м: доверие ---------- #}
+<section class="zone z-trust on-deep" id="trust" data-scene="heart" data-label="доверие" data-deep>
+  {{ bubbles(6) }}
+  <div class="wrap">
+    <div class="reveal">
+      <span class="kicker">−160 м · доверие</span>
+      <h2>коробки <span class="scribble">правда{{ scribble() }}</span> приезжают</h2>
+      <p class="lead">Ничего не прячем: каждая посылка — в отчётах, а все отзывы — в отдельном канале.</p>
+    </div>
+    <div class="stickers cols-2">
+      <a class="sticker reveal" style="text-decoration:none" href="https://t.me/seabluuproofs" target="_blank" rel="noopener">
+        <span class="tape yellow"></span>
+        <div class="ico"><svg viewBox="0 0 32 32" fill="none" stroke="#0e2350" stroke-width="2.5" stroke-linejoin="round"><path d="M4 11l12-6 12 6v11l-12 6-12-6z"/><path d="M4 11l12 6 12-6M16 17v11"/></svg></div>
+        <h3>отчёты о прибытии</h3>
+        <p>Фото и видео каждой коробки, которая доехала до Астаны.</p>
+        <span class="more">@seabluuproofs →</span>
+      </a>
+      <a class="sticker reveal" style="text-decoration:none" href="https://t.me/seabluuveryimportant" target="_blank" rel="noopener">
+        <span class="tape"></span>
+        <div class="ico" style="background:#fde3ec"><svg viewBox="0 0 32 32" fill="none" stroke="#0e2350" stroke-width="2.5" stroke-linejoin="round"><path d="M6 6h20v15H13l-7 6z"/><path d="M11 12h10M11 16h6" stroke-linecap="round"/></svg></div>
+        <h3>отзывы покупателей</h3>
+        <p>Отдельный канал, где клиенты рассказывают, как всё прошло.</p>
+        <span class="more">канал с отзывами →</span>
+      </a>
+    </div>
+    <div class="reveal" style="margin-top: 44px">
+      <h3>наша команда — в четырёх городах</h3>
+      <div class="cities"><span class="home">Астана · сюда приезжают коробки</span><span>Алматы</span><span>Семей</span><span>Новосибирск</span></div>
+    </div>
+  </div>
+</section>
+
+{# ---------- 200 м: дно ---------- #}
+<section class="zone z-bottom on-deep" id="contacts" data-scene="party" data-label="контакты" data-deep>
+  {{ bubbles(8) }}
+  <div class="wrap">
+    <div class="reveal">
+      <span class="kicker">−200 м · дно</span>
+      <h2>мы на дне — <span class="scribble">пиши нам{{ scribble() }}</span></h2>
+      <p class="lead">Все заказы, оплаты и договорённости — только в Telegram.</p>
+    </div>
+    <div class="contacts">
+      {% set links = [
+        ("https://t.me/seabluushop", "канал шопа", "@seabluushop · разборы и новости", "#bfe6fb", "send"),
+        ("https://t.me/seabluu_helper_bot", "отследить заказ", "@seabluu_helper_bot", "#fdf3d3", "box"),
+        ("https://t.me/seabluuanonbot", "задать вопрос", "@seabluuanonbot · можно анонимно", "#fde3ec", "chat"),
+        ("https://t.me/+aD0IrzlSVDVkMTY6", "флуд-чат", "поболтать с покупателями", "#e4f6ee", "people"),
+        ("https://t.me/seabluuveryimportant", "отзывы", "что говорят покупатели", "#fde3ec", "heart"),
+        ("https://t.me/seabluuproofs", "отчёты о коробках", "@seabluuproofs", "#bfe6fb", "camera"),
+      ] %}
+      {% set icons = {
+        "send": '<path d="M21.5 3.5 2.8 10.7c-.9.4-.9 1.6 0 1.9l4.6 1.5 1.8 5.6c.3.8 1.3 1 1.9.4l2.6-2.5 4.8 3.5c.7.5 1.7.1 1.9-.7l3-15.2c.2-1-.8-1.9-1.9-1.7Z"/>',
+        "box": '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+        "chat": '<path d="M4 5h16v11H10l-6 5z"/>',
+        "people": '<circle cx="9" cy="9" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5.5a3.5 3.5 0 0 1 0 7M18 14c2 .6 3 2.8 3 6"/>',
+        "heart": '<path d="M12 20s-8-5-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15 12 20 12 20z"/>',
+        "camera": '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7l2-3h4l2 3"/><circle cx="12" cy="13.5" r="3.5"/>',
+      } %}
+      {% for href, title, sub, bg, icon in links %}
+      <a class="contact reveal" href="{{ href }}" target="_blank" rel="noopener">
+        <span class="ico" style="background: {{ bg }}"><svg viewBox="0 0 24 24" fill="none" stroke="#0e2350" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">{{ icons[icon] | safe }}</svg></span>
+        <span><b>{{ title }}</b><small>{{ sub }}</small></span>
+        <svg class="arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+      </a>
+      {% endfor %}
+    </div>
+
+    <div class="offer-card reveal" id="offer">
+      <span class="tape yellow"></span>
+      <div>
+        <span class="kicker" style="color: var(--ocean)">перед заказом</span>
+        <h3>публичная оферта</h3>
+        <ul>
+          <li>Мы — посредник: выкупаем стафф за рубежом по твоему поручению</li>
+          <li>Запись фиксируется по скриншоту, отменить её нельзя</li>
+          <li>Оплата строго до дедлайна, просрочка — 200 ₸ за сутки</li>
+          <li>После прибытия стафф хранится у нас 45 дней</li>
+        </ul>
+      </div>
+      <a class="btn btn-ocean" href="/offer">читать полностью</a>
+    </div>
+  </div>
+
+  <div class="seabed" aria-hidden="true">
+    <svg class="weed" style="left: 6%; animation-duration: 4.5s" width="60" height="150" viewBox="0 0 60 150"><path d="M30 150c-14-30 14-50 0-80s12-46 4-68" stroke="#3fae8c"/></svg>
+    <svg class="weed" style="left: 14%; animation-duration: 3.6s" width="50" height="110" viewBox="0 0 50 110"><path d="M25 110c10-24-12-40 0-62s-6-34 2-46" stroke="#5cc9a7"/></svg>
+    <svg class="weed" style="right: 22%; animation-duration: 5s" width="60" height="170" viewBox="0 0 60 170"><path d="M30 170c-12-34 14-56 0-90s12-52 2-78" stroke="#3fae8c"/></svg>
+    <svg class="weed" style="right: 9%; animation-duration: 4s" width="50" height="120" viewBox="0 0 50 120"><path d="M25 120c-9-26 11-44 0-68s7-38-1-50" stroke="#f49ab8"/></svg>
+    <svg class="starfish" style="left: 30%" viewBox="0 0 50 50"><path d="M25 3l6 14 15 2-11 10 3 15-13-8-13 8 3-15L4 19l15-2z" fill="#f6cf52" stroke="#0e2350" stroke-width="2.5" stroke-linejoin="round"/></svg>
+    <svg class="starfish" style="left: 62%; width: 34px; transform: rotate(20deg)" viewBox="0 0 50 50"><path d="M25 3l6 14 15 2-11 10 3 15-13-8-13 8 3-15L4 19l15-2z" fill="#f49ab8" stroke="#0e2350" stroke-width="2.5" stroke-linejoin="round"/></svg>
+    <svg class="sand" viewBox="0 0 1440 180" preserveAspectRatio="none"><path d="M0 70c180-40 340 30 520 10s320-60 520-30 300 40 400 20v110H0z" fill="#1d3f7a"/><path d="M0 110c220-30 420 30 640 14s380-44 560-20 180 20 240 14v62H0z" fill="#0d2350"/></svg>
+  </div>
+</section>
+
+<footer class="on-deep">
+  <div class="wrap">
+    <span>© {{ year }} SEABLUU shoppe · Астана</span>
+    <span style="display:flex; gap: 18px; flex-wrap: wrap"><a href="/offer">Публичная оферта</a><a href="https://t.me/seabluushop" target="_blank" rel="noopener">Telegram-канал</a></span>
+  </div>
+</footer>
+
+{# шкала глубины (десктоп) и счётчик (телефон) #}
+<nav class="depth" id="depth" aria-label="Разделы страницы"><span class="depth-line"></span><span class="depth-meter" id="depthMeter">0 м</span></nav>
+<div class="depth-pill" id="depthPill">0 м · поверхность</div>
+
+{# маскот #}
+<div class="mascot" id="mascot" data-scene="hello" role="button" tabindex="0" aria-label="Маскот SEABLUU — нажми, чтобы погладить">
+  <div class="bubble" id="mascotBubble">привет!</div>
+  <div class="mascot-inner">{% include "site/_mascot.html" %}</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>window.SB_STATUSES = {{ statuses | tojson }};</script>
+<script src="/static/site/landing.js?v={{ asset_version }}" defer></script>
+{% endblock %}
