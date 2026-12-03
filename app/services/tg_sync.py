@@ -106,8 +106,8 @@ async def _fetch(client: httpx.AsyncClient, chat: str, mid: int) -> Optional[dic
     }
 
 
-async def run_sync(job: dict, actor: str, chat: str = CHAT, rescan: int = 0):
-    """Прочитать новые сообщения группы. job — словарь прогресса (см. notify.start_job)."""
+async def sync_status_group(job: dict, actor: str, chat: str = CHAT, rescan: int = 0):
+    """Прочитать новые сообщения группы статусов. job — словарь прогресса (см. notify.start_job)."""
     async with db.pool.acquire() as conn:
         last = await conn.fetchval("SELECT last_message_id FROM tg_sync_state WHERE chat = $1", chat) or 0
 
@@ -135,7 +135,7 @@ async def run_sync(job: dict, actor: str, chat: str = CHAT, rescan: int = 0):
         else:
             start = max(1, last + 1 - rescan)
 
-        job["total"] = 0
+        job.setdefault("total", 0)
         mid, misses, found, newest = start, 0, 0, last
         sem = asyncio.Semaphore(CONCURRENCY)
 
@@ -170,7 +170,7 @@ async def run_sync(job: dict, actor: str, chat: str = CHAT, rescan: int = 0):
                             chat, p["message_id"], p["order_number"], p["admin_mark"], p["status_text"],
                             p["country"], p["mapped_status"], p["photo_url"], p["posted_at"])
                 found += len(rows)
-            job["sent"] = found  # для полосы прогресса: найдено статусных постов
+            job["status_posts"] = found
             mid += len(batch)
 
     async with db.pool.acquire() as conn:
@@ -179,8 +179,7 @@ async def run_sync(job: dict, actor: str, chat: str = CHAT, rescan: int = 0):
                ON CONFLICT (chat) DO UPDATE SET last_message_id = GREATEST(tg_sync_state.last_message_id, EXCLUDED.last_message_id),
                    last_run_at = NOW(), last_run_by = EXCLUDED.last_run_by""",
             chat, newest, actor)
-    job["found"] = found
-    job["last_message_id"] = newest
+    job["status_posts"] = found
     logger.info(f"TG sync {chat}: scanned {job['total']} ids, {found} status posts, last id {newest}")
 
 
@@ -199,7 +198,7 @@ async def state(chat: str = CHAT) -> dict:
     return {"chat": chat, "posts": posts, **(dict(row) if row else {"last_message_id": 0})}
 
 
-async def diff(chat: str = CHAT, days: int = 90) -> Dict[str, List[dict]]:
+async def status_diff(chat: str = CHAT, days: int = 90) -> Dict[str, List[dict]]:
     """Последний статус каждого разбора из группы против того, что есть в админке.
     days — показывать разборы, чей последний пост не старше N дней (0 — все)."""
     async with db.pool.acquire() as conn:
@@ -244,3 +243,202 @@ async def diff(chat: str = CHAT, days: int = 90) -> Dict[str, List[dict]]:
     missing.sort(key=lambda p: int(p["order_number"]), reverse=True)
     changed.sort(key=lambda p: int(p["order_number"]), reverse=True)
     return {"missing": missing, "changed": changed}
+
+
+# =============================================================================
+# Канал оплат t.me/seabluupay — разборы с участниками
+# =============================================================================
+
+PAY_LOOKBACK = 300  # каждый раз перечитываем последние N постов: в них ставят ✔️ об оплате
+
+
+async def sync_payments(job: dict, actor: str, full: bool = False):
+    import json
+    from app.services.tg_payments import PAY_CHAT, fetch_channel, parse_post as parse_pay
+
+    async with db.pool.acquire() as conn:
+        last = await conn.fetchval("SELECT last_message_id FROM tg_sync_state WHERE chat = $1", PAY_CHAT) or 0
+    stop_below = 0 if (full or not last) else max(0, last - PAY_LOOKBACK)
+    posts = await fetch_channel(PAY_CHAT, stop_below=stop_below)
+    parsed = 0
+    async with db.pool.acquire() as conn:
+        async with conn.transaction():
+            for p in posts:
+                info = parse_pay(p["text"])
+                if not info:
+                    continue
+                parsed += 1
+                await conn.execute(
+                    """INSERT INTO tg_pay_posts (chat, message_id, order_id, country, order_number, admin_mark,
+                           participants, posted_at, updated_at)
+                       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+                       ON CONFLICT (chat, message_id) DO UPDATE SET order_id = EXCLUDED.order_id,
+                           participants = EXCLUDED.participants, admin_mark = EXCLUDED.admin_mark, updated_at = NOW()""",
+                    PAY_CHAT, p["message_id"], info["order_id"], info["country"], info["number"],
+                    info["admin_mark"], json.dumps(info["participants"], ensure_ascii=False), p["posted_at"])
+            newest = max([p["message_id"] for p in posts] + [last])
+            await conn.execute(
+                """INSERT INTO tg_sync_state (chat, last_message_id, last_run_at, last_run_by) VALUES ($1, $2, NOW(), $3)
+                   ON CONFLICT (chat) DO UPDATE SET last_message_id = GREATEST(tg_sync_state.last_message_id, EXCLUDED.last_message_id),
+                       last_run_at = NOW(), last_run_by = EXCLUDED.last_run_by""", PAY_CHAT, newest, actor)
+    job["total"] = job.get("total", 0) + len(posts)
+    job["pay_posts"] = parsed
+    logger.info(f"TG payments sync: {len(posts)} posts read, {parsed} razbor posts")
+
+
+async def run_sync(job: dict, actor: str, rescan: int = 0):
+    """Канал оплат (разборы + участники) и группа статусов."""
+    job["stage"] = "канал оплат"
+    await sync_payments(job, actor, full=rescan > 0)
+    job["stage"] = "группа статусов"
+    await sync_status_group(job, actor, rescan=rescan)
+    job["found"] = job.get("pay_posts", 0) + job.get("status_posts", 0)
+
+
+def _norm(order_id: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (order_id or "").upper())
+
+
+async def _merged_pay(days: int, only: Optional[List[str]] = None) -> Dict[str, dict]:
+    """Посты одного разбора объединяем: по каждому нику берём данные из самого свежего поста."""
+    import json
+    from app.services.tg_payments import PAY_CHAT
+    async with db.pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT * FROM tg_pay_posts WHERE chat = $1 ORDER BY message_id", PAY_CHAT)
+    merged: Dict[str, dict] = {}
+    for r in rows:
+        key = _norm(r["order_id"])
+        if only is not None and key not in only:
+            continue
+        m = merged.setdefault(key, {"order_id": r["order_id"], "country": r["country"], "number": r["order_number"],
+                                    "people": {}, "posts": 0})
+        m.update({"admin_mark": r["admin_mark"] or m.get("admin_mark"), "posted_at": r["posted_at"],
+                  "message_id": r["message_id"], "link": f"https://t.me/{PAY_CHAT}/{r['message_id']}"})
+        m["posts"] += 1
+        parts = r["participants"]
+        parts = json.loads(parts) if isinstance(parts, str) else (parts or [])
+        for p in parts:
+            m["people"][p["username"]] = p
+    out = {}
+    for key, m in merged.items():
+        if days and m["posted_at"] and (datetime.now(m["posted_at"].tzinfo) - m["posted_at"]).days > days:
+            continue
+        m["participants"] = list(m.pop("people").values())
+        out[key] = m
+    return out
+
+
+async def diff(days: int = 90) -> Dict[str, List[dict]]:
+    pay = await _merged_pay(days)
+    statuses = await status_diff(days=days)
+    async with db.pool.acquire() as conn:
+        status_rows = await conn.fetch(
+            """SELECT DISTINCT ON (order_number) order_number, status_text, mapped_status, country
+               FROM tg_status_posts ORDER BY order_number, message_id DESC""")
+        orders = await conn.fetch(
+            "SELECT order_id, status, country, regexp_replace(upper(order_id), '[^A-Z0-9]', '', 'g') AS k FROM orders "
+            "WHERE regexp_replace(upper(order_id), '[^A-Z0-9]', '', 'g') = ANY($1)", list(pay))
+        existing_ids = [o["order_id"] for o in orders]
+        parts = await conn.fetch(
+            "SELECT order_id, lower(username) AS username, paid FROM participants WHERE order_id = ANY($1)", existing_ids)
+    st_map = {r["order_number"]: dict(r) for r in status_rows}
+    by_key = {o["k"]: dict(o) for o in orders}
+    have: Dict[str, Dict[str, bool]] = {}
+    for p in parts:
+        have.setdefault(p["order_id"], {})[p["username"]] = p["paid"]
+
+    missing, people = [], []
+    for key, m in pay.items():
+        order = by_key.get(key)
+        st = st_map.get(m["number"])
+        if st and (not st["country"] or st["country"] == m["country"]):
+            m["status"], m["status_text"] = st["mapped_status"] or STATUSES[0], st["status_text"]
+        else:
+            m["status"], m["status_text"] = STATUSES[0], None
+        if not order:
+            missing.append(m)
+            continue
+        current = have.get(order["order_id"], {})
+        add = [p for p in m["participants"] if p["username"] not in current]
+        paid = [p["username"] for p in m["participants"] if p["paid"] and current.get(p["username"]) is False]
+        if add or paid:
+            people.append({**m, "order": order, "add": add, "paid": paid})
+
+    def fresh(x):
+        return x.get("message_id") or 0  # свежие посты сверху (номера бывают с опечатками)
+    missing.sort(key=fresh, reverse=True)
+    people.sort(key=fresh, reverse=True)
+    return {"missing": missing, "people": people, "changed": statuses["changed"]}
+
+
+async def create_orders(order_keys: List[str], status_by_key: Dict[str, str], actor: str, notify: bool = False) -> dict:
+    """Создать разборы из канала оплат вместе с участниками (qty, оплачено)."""
+    from app.models import Order
+    from app.services.order_service import OrderService
+    keys = [_norm(k) for k in order_keys]
+    pay = await _merged_pay(0, only=keys)
+    created, skipped = [], []
+    for key in keys:
+        m = pay.get(key)
+        if not m:
+            skipped.append({"order_id": key, "reason": "нет в канале"})
+            continue
+        if await OrderService.get_order(m["order_id"]):
+            skipped.append({"order_id": m["order_id"], "reason": "уже есть"})
+            continue
+        status = status_by_key.get(key) if status_by_key.get(key) in STATUSES else STATUSES[0]
+        client = " ".join("@" + p["username"] for p in m["participants"])[:250]
+        order = Order(order_id=m["order_id"], client_name=client, country=m["country"], status=status, note="")
+        if not await OrderService.add_order(order):
+            skipped.append({"order_id": m["order_id"], "reason": "ошибка базы"})
+            continue
+        await _upsert_participants(m["order_id"], m["participants"], add_only=True, touch_client=False)
+        created.append(m["order_id"])
+        if notify and m["participants"]:
+            from app.services.notify import notify_order_created, run_in_background
+            run_in_background(notify_order_created(order, [p["username"] for p in m["participants"]]))
+    logger.info(f"TG import by {actor}: created {len(created)}, skipped {len(skipped)}")
+    return {"created": created, "skipped": skipped}
+
+
+async def apply_people(order_ids: List[str], actor: str) -> dict:
+    """Добавить новых участников и проставить «оплачено» по отметкам из канала (только false → true)."""
+    keys = [_norm(o) for o in order_ids]
+    pay = await _merged_pay(0, only=keys)
+    added = paid = 0
+    for key, m in pay.items():
+        async with db.pool.acquire() as conn:
+            order_id = await conn.fetchval(
+                "SELECT order_id FROM orders WHERE regexp_replace(upper(order_id), '[^A-Z0-9]', '', 'g') = $1", key)
+        if not order_id:
+            continue
+        a, p = await _upsert_participants(order_id, m["participants"], add_only=False)
+        added += a
+        paid += p
+    logger.info(f"TG people apply by {actor}: +{added} participants, {paid} marked paid")
+    return {"added": added, "paid": paid}
+
+
+async def _upsert_participants(order_id: str, participants: List[dict], add_only: bool, touch_client: bool = True):
+    added = paid = 0
+    async with db.pool.acquire() as conn:
+        async with conn.transaction():
+            for p in participants:
+                res = await conn.execute(
+                    """INSERT INTO participants (order_id, username, paid, qty) VALUES ($1, $2, $3, $4)
+                       ON CONFLICT (order_id, username) DO NOTHING""",
+                    order_id, p["username"], bool(p.get("paid")), int(p.get("qty") or 1))
+                if res.endswith(" 1"):
+                    added += 1
+                elif not add_only and p.get("paid"):
+                    upd = await conn.execute(
+                        "UPDATE participants SET paid = TRUE, updated_at = NOW() "
+                        "WHERE order_id = $1 AND username = $2 AND paid = FALSE", order_id, p["username"])
+                    paid += 1 if upd.endswith(" 1") else 0
+            if added and touch_client:
+                # дописываем новых участников в поле «Клиенты», чтобы карточка заказа была полной
+                names = await conn.fetch("SELECT username FROM participants WHERE order_id = $1 ORDER BY username", order_id)
+                await conn.execute("UPDATE orders SET client_name = $1, updated_at = NOW() WHERE order_id = $2",
+                                   " ".join("@" + r["username"] for r in names)[:250], order_id)
+    return added, paid

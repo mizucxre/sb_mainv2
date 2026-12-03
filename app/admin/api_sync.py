@@ -1,14 +1,14 @@
-"""API синхронизации разборов со статусами из Telegram-группы."""
+"""API синхронизации: разборы из канала оплат и статусы из группы."""
 import logging
-import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.config import STATUSES
-from app.models import Order
+from app.database import db
 from app.services import tg_sync
 from app.services.notify import get_job, start_job
 from app.services.order_service import OrderService
+from app.services.tg_payments import PAY_CHAT
 
 from .core import require, to_jsonable
 
@@ -25,16 +25,30 @@ async def _json(request: Request) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+async def _states() -> dict:
+    async with db.pool.acquire() as conn:
+        rows = {r["chat"]: dict(r) for r in await conn.fetch("SELECT * FROM tg_sync_state")}
+        pay_posts = await conn.fetchval("SELECT COUNT(*) FROM tg_pay_posts")
+        status_posts = await conn.fetchval("SELECT COUNT(*) FROM tg_status_posts")
+    pay, st = rows.get(PAY_CHAT, {}), rows.get(tg_sync.CHAT, {})
+    last = max([r.get("last_run_at") for r in (pay, st) if r.get("last_run_at")] or [None])
+    return {
+        "last_run_at": last, "last_run_by": pay.get("last_run_by") or st.get("last_run_by"),
+        "pay_posts": pay_posts, "status_posts": status_posts,
+        "pay_url": f"https://t.me/{PAY_CHAT}", "status_url": f"https://t.me/{tg_sync.CHAT}",
+    }
+
+
 @router.get("")
 async def overview(days: int = 90, admin: dict = Depends(require("orders.view"))):
     data = await tg_sync.diff(days=max(0, min(days, 3650)))
     running = _running["job"]
     return {
-        "state": to_jsonable(await tg_sync.state()),
+        "state": to_jsonable(await _states()),
         "missing": to_jsonable(data["missing"]),
+        "people": to_jsonable(data["people"]),
         "changed": to_jsonable(data["changed"]),
         "job": to_jsonable(running) if running and not running.get("done") else None,
-        "chat_url": f"https://t.me/{tg_sync.CHAT}",
     }
 
 
@@ -64,31 +78,29 @@ async def job_status(job_id: str, admin: dict = Depends(require("orders.view")))
 
 @router.post("/import")
 async def import_orders(request: Request, admin: dict = Depends(require("orders.create"))):
-    """Создать разборы, которых нет в админке. items: [{number, country, status}]."""
-    items = (await _json(request)).get("items") or []
-    created, skipped = [], []
-    for it in items[:300]:
-        number = re.sub(r"\D", "", str(it.get("number") or ""))
-        country = (it.get("country") or "").upper()
-        status = it.get("status") if it.get("status") in STATUSES else STATUSES[0]
-        if not number or country not in ("KR", "CN", "JP"):
-            skipped.append({"number": number, "reason": "не выбрана страна"})
-            continue
-        order_id = f"{country}-{number}"
-        if await OrderService.get_order(order_id):
-            skipped.append({"number": number, "reason": f"{order_id} уже есть"})
-            continue
-        ok = await OrderService.add_order(Order(order_id=order_id, client_name="", country=country,
-                                                status=status, note=""))
-        (created if ok else skipped).append({"number": number, "order_id": order_id} if ok
-                                            else {"number": number, "reason": "ошибка базы"})
-    logger.info(f"TG sync import by {admin['username']}: {len(created)} created, {len(skipped)} skipped")
-    return {"success": True, "created": created, "skipped": skipped}
+    """Создать разборы из канала оплат вместе с участниками. items: [{order_id, status}]."""
+    data = await _json(request)
+    items = [i for i in (data.get("items") or [])[:300] if isinstance(i, dict) and i.get("order_id")]
+    if not items:
+        raise HTTPException(400, "Не выбраны разборы")
+    status_by_key = {tg_sync._norm(i["order_id"]): i.get("status") for i in items}
+    result = await tg_sync.create_orders([i["order_id"] for i in items], status_by_key,
+                                         admin["username"], notify=bool(data.get("notify")))
+    return {"success": True, **result}
+
+
+@router.post("/people")
+async def apply_people(request: Request, admin: dict = Depends(require("participants.edit"))):
+    """Добавить новых участников и отметить оплаты по каналу. order_ids: [...]."""
+    ids = [str(i) for i in ((await _json(request)).get("order_ids") or [])][:500]
+    if not ids:
+        raise HTTPException(400, "Не выбраны разборы")
+    return {"success": True, **(await tg_sync.apply_people(ids, admin["username"]))}
 
 
 @router.post("/statuses")
 async def apply_statuses(request: Request, admin: dict = Depends(require("orders.edit"))):
-    """Обновить статусы существующих разборов по группе. items: [{order_id, status}]."""
+    """Обновить статусы по группе. items: [{order_id, status}]."""
     data = await _json(request)
     notify = bool(data.get("notify", True))
     updated, failed = 0, 0

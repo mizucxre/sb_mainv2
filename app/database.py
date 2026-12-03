@@ -231,6 +231,21 @@ class Database:
                 )
             ''')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_tg_posts_number ON tg_status_posts(order_number, message_id DESC)')
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS tg_pay_posts (
+                    chat VARCHAR(100) NOT NULL,
+                    message_id INTEGER NOT NULL,
+                    order_id VARCHAR(50) NOT NULL,
+                    country VARCHAR(3),
+                    order_number VARCHAR(20),
+                    admin_mark VARCHAR(20),
+                    participants JSONB NOT NULL DEFAULT '[]',
+                    posted_at TIMESTAMPTZ,
+                    updated_at TIMESTAMPTZ DEFAULT NOW(),
+                    PRIMARY KEY (chat, message_id)
+                )
+            ''')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_tg_pay_order ON tg_pay_posts(order_id, message_id DESC)')
 
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_box ON box_items(box_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_username ON box_items(lower(username))')

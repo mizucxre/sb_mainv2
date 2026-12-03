@@ -1,108 +1,157 @@
 {% extends "base.html" %}
-{% block page_title %}Разборы из группы{% endblock %}
+{% block page_title %}Разборы из каналов{% endblock %}
 {% block content %}
 <div x-data="syncPage()" x-init="load()">
     <div class="page-header">
         <div>
-            <h1 class="page-title">Разборы из группы</h1>
+            <h1 class="page-title">Разборы из каналов</h1>
             <p class="page-subtitle">
-                Статусы из <a class="link" :href="chatUrl" target="_blank" rel="noopener">группы «всё в одном месте»</a>:
-                посты «— #2563 · статус: …» сверяются с админкой.
+                Разборы и участники — из <a class="link" :href="state?.pay_url" target="_blank" rel="noopener">канала оплат</a>,
+                статусы — из <a class="link" :href="state?.status_url" target="_blank" rel="noopener">группы «всё в одном месте»</a>.
             </p>
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap items-center gap-2">
             <button class="btn-primary" :disabled="running" @click="run(0)">
                 <i class="fa-solid fa-arrows-rotate" :class="running && 'fa-spin'"></i>
-                <span x-text="running ? 'Читаем группу…' : 'Проверить группу'"></span>
+                <span x-text="running ? 'Читаем каналы…' : 'Проверить каналы'"></span>
             </button>
-            <button class="btn-ghost btn-sm" :disabled="running" @click="run(300)" title="Перечитать последние 300 сообщений — если что-то правили в старых постах">Перечитать последние 300</button>
+            <button class="btn-ghost btn-sm" :disabled="running" @click="run(300)" title="Перечитать весь канал оплат и последние 300 сообщений группы">Перечитать всё</button>
         </div>
     </div>
 
-    <div class="card card-pad mb-4 text-sm" x-show="state">
+    <div class="card card-pad mb-4 text-sm">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">
-            <span><i class="fa-regular fa-clock mr-1"></i><span x-text="state?.last_run_at ? 'проверяли ' + timeAgo(state.last_run_at) + (state.last_run_by ? ' · ' + state.last_run_by : '') : 'ещё не проверяли — нажмите «Проверить группу»'"></span></span>
-            <span x-show="state?.posts"><i class="fa-solid fa-list-check mr-1"></i><span x-text="state?.posts + ' статусных постов'"></span></span>
+            <span><i class="fa-regular fa-clock mr-1"></i><span x-text="state?.last_run_at ? 'проверяли ' + timeAgo(state.last_run_at) + (state.last_run_by ? ' · ' + state.last_run_by : '') : 'ещё не проверяли — нажмите «Проверить каналы»'"></span></span>
+            <span x-show="state?.pay_posts"><i class="fa-solid fa-receipt mr-1"></i><span x-text="state?.pay_posts + ' постов оплаты'"></span></span>
+            <span x-show="state?.status_posts"><i class="fa-solid fa-route mr-1"></i><span x-text="state?.status_posts + ' статусов'"></span></span>
         </div>
         <template x-if="job && !job.done">
             <div class="mt-3">
                 <div class="progress"><span class="animate-pulse" style="width: 100%"></span></div>
-                <p class="hint" x-text="`Просмотрено сообщений: ${job.total || 0} · найдено статусов: ${job.sent || 0}`"></p>
+                <p class="hint" x-text="`Читаем ${job.stage || ''}… сообщений: ${job.total || 0}`"></p>
             </div>
         </template>
     </div>
 
     <div class="mb-3 flex flex-wrap items-center gap-2">
-        <span class="text-sm font-bold text-ink-3">Посты за:</span>
+        <span class="text-sm font-bold text-ink-3">За:</span>
         <template x-for="d in [[30, '30 дней'], [90, '3 месяца'], [365, 'год'], [0, 'всё время']]" :key="d[0]">
             <button class="chip" :class="days === d[0] && 'active'" @click="days = d[0]; load()" x-text="d[1]"></button>
         </template>
     </div>
 
     <div class="tabs mb-4">
-        <button class="tab" :class="tab === 'missing' && 'active'" @click="tab = 'missing'">Нет в админке <span class="badge badge-pink ml-1" x-show="missing.length" x-text="missing.length"></span></button>
-        <button class="tab" :class="tab === 'changed' && 'active'" @click="tab = 'changed'">Статус обновился <span class="badge badge-info ml-1" x-show="changed.length" x-text="changed.length"></span></button>
+        <button class="tab" :class="tab === 'missing' && 'active'" @click="tab = 'missing'">Новые разборы <span class="badge badge-pink ml-1" x-show="missing.length" x-text="missing.length"></span></button>
+        <button class="tab" :class="tab === 'people' && 'active'" @click="tab = 'people'">Участники и оплаты <span class="badge badge-warn ml-1" x-show="people.length" x-text="people.length"></span></button>
+        <button class="tab" :class="tab === 'changed' && 'active'" @click="tab = 'changed'">Статусы <span class="badge badge-info ml-1" x-show="changed.length" x-text="changed.length"></span></button>
     </div>
 
-    {# ---------- нет в админке ---------- #}
+    {# ---------- новые разборы ---------- #}
     <section x-show="tab === 'missing'">
         <template x-if="!missing.length && !loading">
-            <div class="card"><div class="empty-state"><img src="/admin/static/img/jelly.webp" alt=""><h3>Всё на месте</h3><p>Все разборы из группы уже есть в админке.</p></div></div>
+            <div class="card"><div class="empty-state"><img src="/admin/static/img/jelly.webp" alt=""><h3>Всё на месте</h3><p>Все разборы из канала оплат уже есть в админке.</p></div></div>
         </template>
         <template x-if="missing.length">
-            <div class="mb-3 flex flex-wrap items-center gap-2">
-                <button class="chip" @click="toggleAll(missing, pickedMissing)" x-text="pickedMissing.length === missing.length ? 'Снять все' : 'Выбрать все'"></button>
-                <span class="text-sm text-ink-3">Страна подставлена по статусу («кит» → CN, «кор» → KR). Для «выкуплен» выберите вручную.</span>
+            <div class="mb-3 flex flex-wrap items-center gap-3">
+                <button class="chip" @click="toggle('pickedMissing', missing)" x-text="pickedMissing.length === missing.length ? 'Снять все' : 'Выбрать все'"></button>
+                <label class="flex items-center gap-2 text-sm font-bold text-ink-2"><button type="button" class="switch" role="switch" :aria-checked="notifyNew" @click="notifyNew = !notifyNew"></button>Уведомить участников в боте</label>
             </div>
         </template>
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            <template x-for="p in missing" :key="p.order_number">
-                <article class="card overflow-hidden" :class="pickedMissing.includes(p.order_number) && '!border-ocean-400 ring-2 ring-ocean-400/30'">
-                    <label class="flex cursor-pointer gap-3 p-3">
-                        <input type="checkbox" class="checkbox mt-1 !h-5 !w-5" :value="p.order_number" x-model="pickedMissing">
-                        <template x-if="p.photo_url"><img :src="p.photo_url" alt="" class="h-16 w-16 shrink-0 rounded-xl object-cover" loading="lazy" referrerpolicy="no-referrer" @error="$el.remove()"></template>
+            <template x-for="p in missing" :key="p.order_id">
+                <label class="card block cursor-pointer p-3" :class="pickedMissing.includes(p.order_id) && '!border-ocean-400 ring-2 ring-ocean-400/30'">
+                    <div class="flex items-start gap-3">
+                        <input type="checkbox" class="checkbox mt-1 !h-5 !w-5" :value="p.order_id" x-model="pickedMissing">
                         <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-2">
-                                <span class="mono text-base font-extrabold" x-text="'#' + p.order_number"></span>
+                                <span class="country-tag" :data-c="p.country" x-text="p.country"></span>
+                                <span class="mono text-base font-extrabold" x-text="p.order_id"></span>
                                 <span x-text="p.admin_mark || ''"></span>
                                 <a :href="p.link" target="_blank" rel="noopener" class="ml-auto text-xs font-bold text-ink-3 hover:text-primary" @click.stop>пост ↗</a>
                             </div>
-                            <div class="mt-0.5 text-sm text-ink-2" x-text="p.status_text"></div>
-                            <div class="mt-1 text-xs text-ink-3" x-text="fmtDateTime(p.posted_at)"></div>
+                            <div class="mt-1 text-xs text-ink-3" x-text="fmtDateTime(p.posted_at) + (p.posts > 1 ? ' · постов: ' + p.posts : '')"></div>
                         </div>
-                    </label>
-                    <div class="flex items-center gap-2 border-t border-line px-3 py-2.5">
-                        <div class="flex rounded-xl bg-surface-3 p-1">
-                            <template x-for="c in ['KR', 'CN']" :key="c">
-                                <button type="button" class="min-h-[36px] rounded-lg px-3 text-sm font-extrabold transition"
-                                        :class="countries[p.order_number] === c ? 'bg-surface text-ink shadow-card' : 'text-ink-3'"
-                                        @click="countries[p.order_number] = c" x-text="c"></button>
-                            </template>
-                        </div>
-                        <span class="ml-auto truncate" :class="statusBadge(p.mapped_status || SB.statuses[0])" x-text="statusInfo(p.mapped_status || SB.statuses[0]).short"></span>
                     </div>
-                </article>
+                    <div class="mt-2.5 flex flex-wrap gap-1.5">
+                        <template x-for="u in p.participants" :key="u.username">
+                            <span class="badge" :class="u.paid ? 'badge-success' : 'badge-neutral'">
+                                <span x-text="'@' + u.username + (u.qty > 1 ? ' ×' + u.qty : '')"></span><i class="fa-solid fa-check" x-show="u.paid"></i>
+                            </span>
+                        </template>
+                        <span class="text-xs text-ink-3" x-show="!p.participants.length">участников нет в посте</span>
+                    </div>
+                    <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
+                        <span class="text-ink-3" x-text="p.participants.length + ' ' + plural(p.participants.length, 'участник', 'участника', 'участников') + ' · оплатили ' + p.participants.filter(u => u.paid).length"></span>
+                        <span :class="statusBadge(p.status)" x-text="statusInfo(p.status).short" :title="p.status_text ? 'в группе: ' + p.status_text : 'статуса в группе нет — будет «выкуплен»'"></span>
+                    </div>
+                </label>
             </template>
         </div>
         {% if can("orders.create") %}
         <div class="fixed inset-x-0 bottom-[72px] z-40 flex justify-center px-3 lg:bottom-6 lg:pl-[264px]" x-show="tab === 'missing' && pickedMissing.length" x-cloak x-transition>
             <div class="flex w-full max-w-xl items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-pop">
                 <span class="text-sm font-bold" x-text="`Выбрано: ${pickedMissing.length}`"></span>
-                <span class="text-xs text-danger-ink" x-show="needCountry" x-text="`без страны: ${needCountry}`"></span>
-                <button class="btn-primary btn-sm ml-auto" :disabled="busy || needCountry" @click="createPicked()"><i class="fa-solid fa-plus"></i>Создать разборы</button>
+                <button class="btn-primary btn-sm ml-auto" :disabled="busy" @click="createPicked()"><i class="fa-solid fa-plus"></i>Создать с участниками</button>
             </div>
         </div>
         {% endif %}
     </section>
 
-    {# ---------- статус обновился ---------- #}
+    {# ---------- участники и оплаты ---------- #}
+    <section x-show="tab === 'people'">
+        <template x-if="!people.length && !loading">
+            <div class="card"><div class="empty-state"><img src="/admin/static/img/jelly.webp" alt=""><h3>Совпадает</h3><p>Участники и оплаты в админке совпадают с каналом.</p></div></div>
+        </template>
+        <template x-if="people.length">
+            <div class="mb-3 flex flex-wrap items-center gap-3">
+                <button class="chip" @click="toggle('pickedPeople', people)" x-text="pickedPeople.length === people.length ? 'Снять все' : 'Выбрать все'"></button>
+                <span class="text-sm text-ink-3">Отметки «оплачено» только добавляются — снять оплату синхронизация не может.</span>
+            </div>
+        </template>
+        <div class="grid gap-3 md:grid-cols-2">
+            <template x-for="p in people" :key="p.order_id">
+                <label class="card block cursor-pointer p-3" :class="pickedPeople.includes(p.order_id) && '!border-ocean-400 ring-2 ring-ocean-400/30'">
+                    <div class="flex items-start gap-3">
+                        <input type="checkbox" class="checkbox mt-1 !h-5 !w-5" :value="p.order_id" x-model="pickedPeople">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <a class="mono font-extrabold hover:text-primary" :href="'/admin/orders/' + encodeURIComponent(p.order.order_id)" @click.stop x-text="p.order.order_id"></a>
+                                <span x-text="p.admin_mark || ''"></span>
+                                <a :href="p.link" target="_blank" rel="noopener" class="ml-auto text-xs font-bold text-ink-3 hover:text-primary" @click.stop>пост ↗</a>
+                            </div>
+                            <div class="mt-2 space-y-1.5 text-sm">
+                                <div x-show="p.add.length" class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-xs font-bold text-ink-3">новые:</span>
+                                    <template x-for="u in p.add" :key="u.username"><span class="badge badge-info" x-text="'+ @' + u.username + (u.qty > 1 ? ' ×' + u.qty : '')"></span></template>
+                                </div>
+                                <div x-show="p.paid.length" class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-xs font-bold text-ink-3">оплатили:</span>
+                                    <template x-for="u in p.paid" :key="u"><span class="badge badge-success"><i class="fa-solid fa-check"></i><span x-text="'@' + u"></span></span></template>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </label>
+            </template>
+        </div>
+        {% if can("participants.edit") %}
+        <div class="fixed inset-x-0 bottom-[72px] z-40 flex justify-center px-3 lg:bottom-6 lg:pl-[264px]" x-show="tab === 'people' && pickedPeople.length" x-cloak x-transition>
+            <div class="flex w-full max-w-xl items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-pop">
+                <span class="text-sm font-bold" x-text="`Выбрано: ${pickedPeople.length}`"></span>
+                <button class="btn-primary btn-sm ml-auto" :disabled="busy" @click="applyPeople()"><i class="fa-solid fa-check"></i>Применить</button>
+            </div>
+        </div>
+        {% endif %}
+    </section>
+
+    {# ---------- статусы ---------- #}
     <section x-show="tab === 'changed'">
         <template x-if="!changed.length && !loading">
             <div class="card"><div class="empty-state"><img src="/admin/static/img/jelly.webp" alt=""><h3>Статусы актуальны</h3><p>В группе нет более свежих статусов, чем в админке.</p></div></div>
         </template>
         <template x-if="changed.length">
             <div class="mb-3 flex flex-wrap items-center gap-3">
-                <button class="chip" @click="toggleAll(changed, pickedChanged)" x-text="pickedChanged.length === changed.length ? 'Снять все' : 'Выбрать все'"></button>
+                <button class="chip" @click="toggle('pickedChanged', changed, 'order_number')" x-text="pickedChanged.length === changed.length ? 'Снять все' : 'Выбрать все'"></button>
                 <label class="flex items-center gap-2 text-sm font-bold text-ink-2"><button type="button" class="switch" role="switch" :aria-checked="notify" @click="notify = !notify"></button>Уведомить подписчиков в боте</label>
             </div>
         </template>
@@ -131,7 +180,7 @@
         <div class="fixed inset-x-0 bottom-[72px] z-40 flex justify-center px-3 lg:bottom-6 lg:pl-[264px]" x-show="tab === 'changed' && pickedChanged.length" x-cloak x-transition>
             <div class="flex w-full max-w-xl items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-pop">
                 <span class="text-sm font-bold" x-text="`Выбрано: ${pickedChanged.length}`"></span>
-                <button class="btn-primary btn-sm ml-auto" :disabled="busy" @click="applyPicked()"><i class="fa-solid fa-check"></i>Обновить статусы</button>
+                <button class="btn-primary btn-sm ml-auto" :disabled="busy" @click="applyStatuses()"><i class="fa-solid fa-check"></i>Обновить статусы</button>
             </div>
         </div>
         {% endif %}
@@ -143,27 +192,24 @@
 <script>
 function syncPage() {
     return {
-        loading: true, running: false, busy: false, tab: "missing", state: null, chatUrl: "#",
-        missing: [], changed: [], pickedMissing: [], pickedChanged: [], countries: {}, notify: true, job: null, days: 90,
-        get needCountry() { return this.pickedMissing.filter((n) => !this.countries[n]).length; },
+        loading: true, running: false, busy: false, tab: "missing", state: null, days: 90,
+        missing: [], people: [], changed: [], pickedMissing: [], pickedPeople: [], pickedChanged: [],
+        notify: true, notifyNew: false, job: null,
         async load() {
             try {
                 const d = await api(`/admin/api/sync?days=${this.days}`);
-                this.state = d.state; this.chatUrl = d.chat_url; this.missing = d.missing; this.changed = d.changed;
-                const c = {};
-                this.missing.forEach((p) => (c[p.order_number] = this.countries[p.order_number] || p.country || ""));
-                this.countries = c;
-                const keep = (arr, list) => arr.filter((n) => list.some((p) => p.order_number === n));
-                this.pickedMissing = keep(this.pickedMissing, this.missing);
-                this.pickedChanged = keep(this.pickedChanged, this.changed);
-                if (!this.missing.length && this.changed.length) this.tab = "changed";
-                if (d.job) { this.job = d.job; this.running = true; this.poll(); }
+                this.state = d.state; this.missing = d.missing; this.people = d.people; this.changed = d.changed;
+                const keep = (arr, list, key) => arr.filter((n) => list.some((p) => p[key] === n));
+                this.pickedMissing = keep(this.pickedMissing, this.missing, "order_id");
+                this.pickedPeople = keep(this.pickedPeople, this.people, "order_id");
+                this.pickedChanged = keep(this.pickedChanged, this.changed, "order_number");
+                if (!this.missing.length) this.tab = this.people.length ? "people" : (this.changed.length ? "changed" : this.tab);
+                if (d.job && !this.running) { this.job = d.job; this.running = true; this.poll(); }
             } catch (e) { toastError(e); }
             finally { this.loading = false; }
         },
-        toggleAll(list, picked) {
-            const all = picked.length === list.length;
-            picked.splice(0, picked.length, ...(all ? [] : list.map((p) => p.order_number)));
+        toggle(field, list, key = "order_id") {
+            this[field] = this[field].length === list.length ? [] : list.map((p) => p[key]);
         },
         async run(rescan) {
             this.running = true;
@@ -176,31 +222,43 @@ function syncPage() {
                 try { this.job = (await api(`/admin/api/sync/jobs/${this.job.id}`)).job; } catch (e) { break; }
             }
             this.running = false;
-            if (this.job?.error) toast("Не удалось прочитать группу: " + this.job.error, "error");
-            else if (this.job) toast(`Готово: найдено статусов ${this.job.found ?? this.job.sent ?? 0}`);
+            if (this.job?.error) toast("Не удалось прочитать каналы: " + this.job.error, "error");
+            else if (this.job) toast(`Готово: разборов в канале оплат ${this.job.pay_posts ?? 0}, статусов ${this.job.status_posts ?? 0}`);
             await this.load();
         },
         async createPicked() {
-            const items = this.pickedMissing.map((n) => {
-                const p = this.missing.find((x) => x.order_number === n);
-                return { number: n, country: this.countries[n], status: p.mapped_status || SB.statuses[0] };
-            });
+            const items = this.pickedMissing.map((id) => ({ order_id: id, status: this.missing.find((p) => p.order_id === id)?.status }));
+            const people = this.missing.filter((p) => this.pickedMissing.includes(p.order_id)).reduce((s, p) => s + p.participants.length, 0);
             const ok = await confirmAction({
                 title: `Создать ${items.length} ${plural(items.length, "разбор", "разбора", "разборов")}?`,
-                message: "Участников в постах группы нет — добавьте их через админ-бота или в карточке заказа, тогда разбор подтянется в коробку с никами.",
+                message: `Вместе с участниками (${people}) и отметками оплаты из канала.` + (this.notifyNew ? " Участникам придёт сообщение в боте." : " Без уведомлений."),
                 confirmText: "Создать",
             });
             if (!ok) return;
             this.busy = true;
             try {
-                const d = await api("/admin/api/sync/import", { method: "POST", body: { items } });
+                const d = await api("/admin/api/sync/import", { method: "POST", body: { items, notify: this.notifyNew } });
                 toast(`Создано: ${d.created.length}` + (d.skipped.length ? `, пропущено: ${d.skipped.length}` : ""));
                 this.pickedMissing = [];
                 await this.load();
             } catch (e) { toastError(e); }
             finally { this.busy = false; }
         },
-        async applyPicked() {
+        async applyPeople() {
+            const sel = this.people.filter((p) => this.pickedPeople.includes(p.order_id));
+            const add = sel.reduce((s, p) => s + p.add.length, 0), paid = sel.reduce((s, p) => s + p.paid.length, 0);
+            const ok = await confirmAction({ title: "Применить изменения из канала?", message: `Новых участников: ${add}, отметок «оплачено»: ${paid}.`, confirmText: "Применить" });
+            if (!ok) return;
+            this.busy = true;
+            try {
+                const d = await api("/admin/api/sync/people", { method: "POST", body: { order_ids: sel.map((p) => p.order.order_id) } });
+                toast(`Добавлено участников: ${d.added}, отмечено оплат: ${d.paid}`);
+                this.pickedPeople = [];
+                await this.load();
+            } catch (e) { toastError(e); }
+            finally { this.busy = false; }
+        },
+        async applyStatuses() {
             const items = this.pickedChanged.map((n) => {
                 const p = this.changed.find((x) => x.order_number === n);
                 return { order_id: p.order.order_id, status: p.mapped_status };
