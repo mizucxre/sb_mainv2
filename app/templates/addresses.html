@@ -1,310 +1,262 @@
 {% extends "base.html" %}
-
-{% block page_title %}Адреса клиентов{% endblock %}
-
+{% block page_title %}Адреса{% endblock %}
 {% block content %}
-<div x-data="addresses" class="space-y-4 lg:space-y-6">
-    <!-- Header -->
-    <div class="glass-effect rounded-2xl p-4 lg:p-6">
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-3 lg:space-y-0">
-            <h3 class="text-lg lg:text-xl font-semibold">Адреса клиентов</h3>
-            <button @click="exportToXLSX()" class="btn-primary px-4 py-3 rounded-2xl font-medium text-sm lg:text-base" data-touch-target>
-                <i class="fas fa-file-excel mr-2"></i>Выгрузить в XLSX
+<div x-data="addressesPage()" x-init="init()">
+
+    {# ---------- Заголовок ---------- #}
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Адреса клиентов</h1>
+            <p class="page-subtitle">
+                <span x-show="!loading || total" x-text="`${total} ${plural(total, 'адрес', 'адреса', 'адресов')}` + (f.search || f.city ? ' по фильтру' : '')"></span>
+                <span x-show="loading && !total">Загружаем…</span>
+            </p>
+        </div>
+        {% if can("addresses.export") %}
+        <button class="btn-secondary" :disabled="exporting || !total" @click="exportXlsx()">
+            <i class="fa-solid" :class="exporting ? 'fa-spinner fa-spin' : 'fa-file-excel'"></i>
+            <span x-text="f.search || f.city ? 'Выгрузить найденные в Excel' : 'Выгрузить в Excel'"></span>
+        </button>
+        {% endif %}
+    </div>
+
+    {# ---------- Фильтры ---------- #}
+    <div class="card card-pad mb-4 space-y-3">
+        <div class="flex gap-2">
+            <div class="input-icon flex-1">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="search" class="input" placeholder="Имя, @username, телефон или адрес…"
+                       enterkeyhint="search" autocapitalize="none" autocomplete="off" spellcheck="false"
+                       x-model="f.search" @input="debouncedLoad()" @keydown.enter="$event.target.blur()">
+            </div>
+            <button class="btn-secondary btn-icon relative md:hidden" @click="showFilters = !showFilters" :aria-expanded="showFilters" aria-label="Сортировка">
+                <i class="fa-solid fa-arrow-down-wide-short"></i>
+                <span class="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-blush" x-show="sort !== 'updated_at'"></span>
+            </button>
+            <select class="select hidden w-56 md:block" x-model="sort" aria-label="Сортировка">
+                <template x-for="s in sorts" :key="s.value"><option :value="s.value" x-text="s.label" :selected="s.value === sort"></option></template>
+            </select>
+        </div>
+        <div class="md:hidden" x-show="showFilters" x-cloak x-transition.opacity>
+            <select class="select" x-model="sort" aria-label="Сортировка">
+                <template x-for="s in sorts" :key="s.value"><option :value="s.value" x-text="s.label" :selected="s.value === sort"></option></template>
+            </select>
+        </div>
+        <div class="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5" x-show="cities.length">
+            <button class="chip min-h-[38px]" :class="!f.city && 'active'" @click="setCity('')">Все города</button>
+            <template x-for="c in cities" :key="c">
+                <button class="chip min-h-[38px]" :class="f.city === c && 'active'" @click="setCity(c)" x-text="c"></button>
+            </template>
+        </div>
+    </div>
+
+    {# ---------- Список ---------- #}
+    <div class="card overflow-hidden">
+        {# десктоп #}
+        <div class="table-wrap hidden md:block">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Клиент</th>
+                        <th>Телефон</th>
+                        <th>Адрес</th>
+                        <th>Обновлён</th>
+                        <th class="w-16"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template x-if="loading && !items.length">
+                        <template x-for="i in 6"><tr><td colspan="5"><div class="skeleton h-10"></div></td></tr></template>
+                    </template>
+                    <template x-for="a in shown" :key="a.user_id">
+                        <tr>
+                            <td class="min-w-[180px]">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="avatar h-9 w-9 text-xs" x-text="initials(a.full_name || a.username)"></span>
+                                    <div class="min-w-0">
+                                        <div class="font-extrabold" x-text="a.full_name || 'Без имени'"></div>
+                                        <a x-show="a.username" :href="`https://t.me/${a.username}`" target="_blank" rel="noopener" class="text-xs font-bold text-primary hover:underline" x-text="'@' + a.username"></a>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="whitespace-nowrap">
+                                <template x-if="a.phone">
+                                    <span class="inline-flex items-center gap-1">
+                                        <a :href="telHref(a.phone)" class="font-bold tabular hover:text-primary" x-text="a.phone"></a>
+                                        <button class="btn-icon btn-ghost btn-sm" @click="copy(a.phone, 'Телефон скопирован')" title="Скопировать телефон"><i class="fa-regular fa-copy"></i></button>
+                                    </span>
+                                </template>
+                                <span x-show="!a.phone" class="text-ink-3">—</span>
+                            </td>
+                            <td class="min-w-[240px] max-w-[420px]">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="badge badge-sea" x-show="a.city" x-text="a.city"></span>
+                                    <span class="text-xs font-bold text-ink-3" x-show="a.postcode" x-text="a.postcode"></span>
+                                </div>
+                                <div class="mt-1 text-ink-2" x-text="a.address || '—'"></div>
+                            </td>
+                            <td class="whitespace-nowrap text-ink-2"><span x-text="timeAgo(a.updated_at)" :title="fmtDateTime(a.updated_at)"></span></td>
+                            <td class="text-right">
+                                <button class="btn-secondary btn-sm" @click="copy(label(a), 'Адрес для доставки скопирован')" title="Скопировать адрес для доставки">
+                                    <i class="fa-regular fa-copy"></i>Адрес
+                                </button>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+
+        {# мобильные карточки #}
+        <div class="md:hidden">
+            <template x-if="loading && !items.length"><div class="space-y-3 p-4"><template x-for="i in 4"><div class="skeleton h-28"></div></template></div></template>
+            <template x-for="a in shown" :key="a.user_id">
+                <div class="border-b border-line/70 px-4 py-3.5 last:border-b-0">
+                    <div class="flex items-start gap-3">
+                        <span class="avatar h-10 w-10 text-sm" x-text="initials(a.full_name || a.username)"></span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0 font-extrabold" x-text="a.full_name || 'Без имени'"></div>
+                                <span class="shrink-0 text-xs text-ink-3" x-text="timeAgo(a.updated_at)"></span>
+                            </div>
+                            <a x-show="a.username" :href="`https://t.me/${a.username}`" target="_blank" rel="noopener" class="text-sm font-bold text-primary" x-text="'@' + a.username"></a>
+                        </div>
+                    </div>
+                    <div class="mt-2.5 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="badge badge-sea" x-show="a.city" x-text="a.city"></span>
+                            <span class="text-xs font-bold text-ink-3" x-show="a.postcode" x-text="'индекс ' + a.postcode"></span>
+                        </div>
+                        <div class="mt-1 break-words text-ink-2" x-text="a.address || 'Адрес не указан'"></div>
+                    </div>
+                    <div class="mt-2.5 flex gap-2">
+                        <a x-show="a.phone" :href="telHref(a.phone)" class="btn-secondary min-w-0 flex-1 !px-3 tabular">
+                            <i class="fa-solid fa-phone"></i><span class="truncate" x-text="a.phone"></span>
+                        </a>
+                        <button x-show="a.phone" class="btn-secondary btn-icon h-11 w-11 shrink-0" @click="copy(a.phone, 'Телефон скопирован')" aria-label="Скопировать телефон">
+                            <i class="fa-regular fa-copy"></i>
+                        </button>
+                        <button class="btn-primary shrink-0 !px-3" :class="!a.phone && 'flex-1'" @click="copy(label(a), 'Адрес для доставки скопирован')">
+                            <i class="fa-solid fa-copy"></i>Адрес
+                        </button>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        {# пусто #}
+        <template x-if="!loading && !items.length">
+            <div class="empty-state">
+                <img src="/admin/static/img/jelly.webp" alt="">
+                <h3 x-text="f.search || f.city ? 'Ничего не нашлось' : 'Адресов пока нет'"></h3>
+                <p x-text="f.search || f.city ? 'Попробуйте изменить запрос или выбрать другой город.' : 'Клиенты заполняют адрес доставки сами — в Telegram-боте.'"></p>
+                <button class="btn-secondary mt-4" x-show="f.search || f.city" @click="f.search = ''; f.city = ''; load()">Сбросить</button>
+            </div>
+        </template>
+
+        {# показать ещё #}
+        <div class="flex flex-col items-center justify-between gap-3 border-t border-line px-4 py-3 sm:flex-row" x-show="items.length">
+            <div class="text-sm font-semibold text-ink-2">
+                Показаны <b class="text-ink tabular" x-text="shown.length"></b> из <b class="text-ink tabular" x-text="items.length"></b>
+            </div>
+            <button class="btn-secondary w-full sm:w-auto" x-show="shown.length < items.length" @click="visible += 50">
+                Показать ещё <span class="tabular" x-text="Math.min(50, items.length - shown.length)"></span>
             </button>
         </div>
     </div>
-
-    <!-- Search and Filters -->
-    <div class="glass-effect rounded-2xl p-4 lg:p-6">
-        <div class="grid grid-cols-1 lg:grid-cols-4 gap-3 lg:gap-4">
-            <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Поиск по имени</label>
-                <input type="text" x-model="searchName" placeholder="Введите имя..."
-                       class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                       data-touch-target>
-            </div>
-            <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Поиск по username</label>
-                <input type="text" x-model="searchUsername" placeholder="Введите username..."
-                       class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                       data-touch-target>
-            </div>
-            <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Город</label>
-                <select x-model="selectedCity" 
-                        class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                        data-touch-target>
-                    <option value="">Все города</option>
-                    <template x-for="city in cities" :key="city">
-                        <option x-text="city" :value="city"></option>
-                    </template>
-                </select>
-            </div>
-            <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Сортировка</label>
-                <select x-model="sortBy" 
-                        class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                        data-touch-target>
-                    <option value="username">По username (A-Z)</option>
-                    <option value="full_name">По имени (A-Z)</option>
-                    <option value="city">По городу</option>
-                    <option value="updated_at">По дате обновления</option>
-                </select>
-            </div>
-        </div>
-    </div>
-
-    <!-- Addresses List -->
-    <div class="glass-effect rounded-2xl p-4 lg:p-6">
-        <!-- Mobile Card View -->
-        <div class="lg:hidden space-y-3">
-            <template x-if="loading">
-                <div class="text-center py-8">
-                    <i class="fas fa-spinner fa-spin text-2xl text-gray-400 mb-2"></i>
-                    <p class="text-gray-400">Загрузка адресов...</p>
-                </div>
-            </template>
-            
-            <template x-if="!loading && filteredAddresses.length === 0">
-                <div class="text-center py-8">
-                    <i class="fas fa-map-marker-alt text-2xl mb-2"></i>
-                    <p class="text-gray-400">Адреса не найдены</p>
-                </div>
-            </template>
-            
-            <template x-for="address in filteredAddresses" :key="address.user_id">
-                <div class="bg-white/5 rounded-2xl p-4 border border-white/10 hover:border-white/20 transition-all duration-200">
-                    <!-- Header -->
-                    <div class="flex items-center space-x-3 mb-3">
-                        <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                            <i class="fas fa-user text-white text-sm"></i>
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="font-medium truncate" x-text="address.full_name || 'Не указано'"></p>
-                            <p class="text-sm text-gray-400 truncate" x-text="'@' + address.username"></p>
-                        </div>
-                    </div>
-                    
-                    <!-- Details -->
-                    <div class="space-y-2 text-sm">
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">Телефон:</span>
-                            <span x-text="address.phone || 'Не указан'" class="truncate max-w-[120px]"></span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">Город:</span>
-                            <span class="font-medium" x-text="address.city || 'Не указан'"></span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">Адрес:</span>
-                            <span class="text-gray-400 text-xs truncate max-w-[120px]" x-text="address.address || 'Не указан'"></span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">Индекс:</span>
-                            <span class="text-gray-400 text-xs" x-text="address.postcode || 'Не указан'"></span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">Обновлен:</span>
-                            <span class="text-gray-400 text-xs" x-text="formatDate(address.updated_at)"></span>
-                        </div>
-                    </div>
-                </div>
-            </template>
-        </div>
-
-        <!-- Desktop Table View -->
-        <div class="hidden lg:block">
-            <div class="overflow-x-auto">
-                <table class="w-full">
-                    <thead>
-                        <tr class="border-b border-white/10">
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Клиент</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Контакт</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Адрес</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Обновлено</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <template x-if="loading">
-                            <tr>
-                                <td colspan="4" class="py-8 text-center text-gray-400">
-                                    <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
-                                    <p>Загрузка адресов...</p>
-                                </td>
-                            </tr>
-                        </template>
-                        <template x-if="!loading && filteredAddresses.length === 0">
-                            <tr>
-                                <td colspan="4" class="py-8 text-center text-gray-400">
-                                    <i class="fas fa-map-marker-alt text-2xl mb-2"></i>
-                                    <p>Адреса не найдены</p>
-                                </td>
-                            </tr>
-                        </template>
-                        <template x-for="address in filteredAddresses" :key="address.user_id">
-                            <tr class="border-b border-white/5 hover:bg-white/5 transition-colors duration-200">
-                                <td class="py-4 px-4">
-                                    <div class="flex items-center space-x-3">
-                                        <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                                            <i class="fas fa-user text-white text-sm"></i>
-                                        </div>
-                                        <div>
-                                            <p class="font-medium" x-text="address.full_name || 'Не указано'"></p>
-                                            <p class="text-sm text-gray-400" x-text="'@' + address.username"></p>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td class="py-4 px-4">
-                                    <div class="space-y-1">
-                                        <p class="text-sm" x-text="address.phone || 'Не указан'"></p>
-                                        <p class="text-xs text-gray-400">Telegram ID: <span x-text="address.user_id"></span></p>
-                                    </div>
-                                </td>
-                                <td class="py-4 px-4">
-                                    <div class="space-y-1">
-                                        <p class="text-sm font-medium" x-text="address.city || 'Город не указан'"></p>
-                                        <p class="text-sm text-gray-400" x-text="address.address || 'Адрес не указан'"></p>
-                                        <p class="text-xs text-gray-400" x-text="address.postcode || 'Индекс не указан'"></p>
-                                    </div>
-                                </td>
-                                <td class="py-4 px-4 text-gray-400 text-sm">
-                                    <span x-text="formatDate(address.updated_at)"></span>
-                                </td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-        
-        <!-- Pagination -->
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-3 lg:space-y-0 mt-4 lg:mt-6" x-show="!loading && filteredAddresses.length > 0">
-            <div class="text-sm text-gray-400 text-center lg:text-left">
-                Показано <span x-text="filteredAddresses.length" class="font-semibold text-white"></span> из <span x-text="addresses.length" class="font-semibold text-white"></span> адресов
-            </div>
-        </div>
-    </div>
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>
-document.addEventListener('alpine:init', () => {
-    Alpine.data('addresses', () => ({
-        addresses: [],
-        loading: true,
-        searchName: '',
-        searchUsername: '',
-        selectedCity: '',
-        sortBy: 'username',
-        
-        get cities() {
-            const cities = [...new Set(this.addresses.map(a => a.city).filter(c => c))];
-            return cities.sort();
-        },
-        
-        get filteredAddresses() {
-            let filtered = this.addresses;
-            
-            // Фильтрация по имени
-            if (this.searchName) {
-                filtered = filtered.filter(a => 
-                    a.full_name && a.full_name.toLowerCase().includes(this.searchName.toLowerCase())
-                );
-            }
-            
-            // Фильтрация по username
-            if (this.searchUsername) {
-                filtered = filtered.filter(a => 
-                    a.username.toLowerCase().includes(this.searchUsername.toLowerCase())
-                );
-            }
-            
-            // Фильтрация по городу
-            if (this.selectedCity) {
-                filtered = filtered.filter(a => a.city === this.selectedCity);
-            }
-            
-            // Сортировка
-            filtered = filtered.sort((a, b) => {
-                const aVal = a[this.sortBy] || '';
-                const bVal = b[this.sortBy] || '';
-                
-                if (this.sortBy === 'updated_at') {
-                    return new Date(bVal) - new Date(aVal);
-                }
-                
-                return aVal.toString().localeCompare(bVal.toString(), 'ru');
+function addressesPage() {
+    const params = new URLSearchParams(location.search);
+    const collator = new Intl.Collator("ru", { sensitivity: "base" });
+    return {
+        items: [], cities: [], total: 0, loading: true, exporting: false, showFilters: false,
+        visible: 50, sort: "updated_at",
+        f: { search: params.get("search") || "", city: params.get("city") || "" },
+        sorts: [
+            { value: "updated_at", label: "Сначала обновлённые" },
+            { value: "full_name", label: "По имени (А–Я)" },
+            { value: "username", label: "По username (A–Z)" },
+            { value: "city", label: "По городу" },
+        ],
+
+        get sorted() {
+            if (this.sort === "updated_at") return this.items; // сервер уже отдаёт по дате
+            const k = this.sort;
+            return [...this.items].sort((a, b) => {
+                if (!a[k] && b[k]) return 1;
+                if (a[k] && !b[k]) return -1;
+                return collator.compare(a[k] || "", b[k] || "");
             });
-            
-            return filtered;
         },
-        
-        async init() {
-            await this.loadAddresses();
+        get shown() { return this.sorted.slice(0, this.visible); },
+
+        init() {
+            this.debouncedLoad = debounce(() => this.load(), 350);
+            this.load();
         },
-        
-        async loadAddresses() {
+        query() {
+            const p = new URLSearchParams();
+            if (this.f.search.trim()) p.set("search", this.f.search.trim().replace(/^@/, ""));
+            if (this.f.city) p.set("city", this.f.city);
+            return p.toString();
+        },
+        async load() {
             this.loading = true;
+            const q = this.query();
+            history.replaceState(null, "", location.pathname + (q ? "?" + q : ""));
             try {
-                const response = await fetch('/admin/api/addresses');
-                if (!response.ok) throw new Error('Failed to fetch addresses');
-                
-                const data = await response.json();
-                this.addresses = data.addresses || [];
-            } catch (error) {
-                console.error('Error loading addresses:', error);
-                this.showNotification('Ошибка загрузки адресов', 'error');
-            } finally {
-                this.loading = false;
-            }
+                const d = await api("/admin/api/addresses" + (q ? "?" + q : ""));
+                if (q !== this.query()) return; // пришёл устаревший ответ
+                this.items = d.addresses;
+                this.total = d.total;
+                this.cities = d.cities;
+                this.visible = 50;
+            } catch (e) { toastError(e); }
+            finally { this.loading = false; }
         },
-        
-        async exportToXLSX() {
+        setCity(c) { this.f.city = c; this.load(); },
+
+        telHref(phone) { return "tel:" + String(phone).replace(/[^\d+]/g, ""); },
+        label(a) {
+            return [
+                a.full_name,
+                a.phone && `Тел.: ${a.phone}`,
+                [a.city, a.address].filter(Boolean).join(", "),
+                a.postcode && `Индекс: ${a.postcode}`,
+                a.username && `Telegram: @${a.username}`,
+            ].filter(Boolean).join("\n");
+        },
+        async copy(text, okMsg) {
             try {
-                this.showNotification('Подготовка файла...', 'info');
-                
-                const response = await fetch('/admin/api/addresses/export/xlsx');
-                if (!response.ok) throw new Error('Export failed');
-                
-                const blob = await response.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.style.display = 'none';
-                a.href = url;
-                a.download = `addresses_${new Date().toISOString().slice(0, 10)}.xlsx`;
-                document.body.appendChild(a);
-                a.click();
-                window.URL.revokeObjectURL(url);
-                
-                this.showNotification('Файл успешно выгружен', 'success');
-            } catch (error) {
-                console.error('Export error:', error);
-                this.showNotification('Ошибка при выгрузке', 'error');
-            }
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    const ta = document.createElement("textarea");
+                    ta.value = text;
+                    ta.setAttribute("readonly", "");
+                    ta.style.position = "fixed"; ta.style.opacity = "0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    const ok = document.execCommand("copy");
+                    ta.remove();
+                    if (!ok) throw new Error();
+                }
+                toast(okMsg || "Скопировано");
+            } catch (e) { toast("Не удалось скопировать — выделите текст вручную", "error"); }
         },
-        
-        formatDate(dateString) {
-            if (!dateString) return 'Неизвестно';
+        async exportXlsx() {
+            this.exporting = true;
             try {
-                const date = new Date(dateString);
-                return date.toLocaleDateString('ru-RU', {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                });
-            } catch (e) {
-                return 'Неизвестно';
-            }
+                const q = this.query();
+                await download("/admin/api/addresses/export/xlsx" + (q ? "?" + q : ""), "addresses.xlsx");
+            } catch (e) { toastError(e); }
+            finally { this.exporting = false; }
         },
-        
-        showNotification(message, type = 'info') {
-            if (window.Alpine && Alpine.$data && Alpine.$data.pageUtils) {
-                Alpine.$data.pageUtils.showNotification(message, type);
-            } else {
-                alert(message);
-            }
-        }
-    }));
-});
+    };
+}
 </script>
 {% endblock %}

@@ -1,191 +1,206 @@
 {% extends "base.html" %}
-
-{% block page_title %}Настройки{% endblock %}
-
+{% block page_title %}Система{% endblock %}
 {% block content %}
-<div class="max-w-4xl mx-auto space-y-6">
-    <!-- System Settings -->
-    <div class="glass-effect rounded-2xl p-6">
-        <h3 class="text-lg font-semibold mb-4">Системные настройки</h3>
-        <div class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-gray-400 mb-2">Статусы заказов</label>
-                    <div class="bg-white/5 rounded-2xl p-4">
-                        <ul class="space-y-2">
-                            {% for status in statuses %}
-                            <li class="flex items-center justify-between py-2 border-b border-white/10 last:border-0">
-                                <span class="text-gray-300">{{ status }}</span>
-                                <button class="text-red-400 hover:text-red-300 p-1">
-                                    <i class="fas fa-trash"></i>
-                                </button>
-                            </li>
-                            {% endfor %}
-                        </ul>
-                    </div>
+<div x-data="systemPage()" x-init="load()">
+
+    {# ---------- Заголовок ---------- #}
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Система</h1>
+            <p class="page-subtitle">Состояние сервиса, этапы доставки и доступ</p>
+        </div>
+    </div>
+
+    {% if secret_key_ephemeral %}
+    <div class="mb-4 flex gap-3 rounded-2xl border border-star/60 bg-star-soft p-4 text-star-ink">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-lg"></i>
+        <div class="text-sm font-semibold">
+            <p class="font-extrabold">SECRET_KEY не задан — используется временный ключ</p>
+            <p class="mt-1">После каждого перезапуска сервера все администраторы будут выходить из системы.
+                Задайте постоянную переменную окружения <span class="mono font-bold">SECRET_KEY</span> (длинная случайная строка)
+                в настройках приложения в Coolify и перезапустите его.</p>
+        </div>
+    </div>
+    {% endif %}
+
+    {# ---------- Состояние ---------- #}
+    <section class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div class="card card-pad flex items-start gap-3">
+            {% if bot_running %}
+            <span class="stat-icon shrink-0 bg-mint-soft text-mint-ink"><i class="fa-solid fa-robot"></i></span>
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2"><h2 class="card-title">Telegram-бот</h2><span class="badge badge-success"><span class="dot"></span>работает</span></div>
+                <p class="mt-1 text-sm text-ink-2">Уведомления о статусах и рассылки уходят клиентам.</p>
+            </div>
+            {% else %}
+            <span class="stat-icon shrink-0 bg-danger-soft text-danger-ink"><i class="fa-solid fa-robot"></i></span>
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2"><h2 class="card-title">Telegram-бот</h2><span class="badge badge-danger"><span class="dot"></span>не запущен</span></div>
+                <p class="mt-1 text-sm text-ink-2">Уведомления и рассылки сейчас не отправляются. Проверьте токен бота и логи приложения.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card card-pad flex items-start gap-3">
+            {% if secret_key_ephemeral %}
+            <span class="stat-icon shrink-0 bg-star-soft text-star-ink"><i class="fa-solid fa-key"></i></span>
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2"><h2 class="card-title">Ключ сессий</h2><span class="badge badge-warn"><span class="dot"></span>временный</span></div>
+                <p class="mt-1 text-sm text-ink-2">Сессии сбрасываются при перезапуске.</p>
+            </div>
+            {% else %}
+            <span class="stat-icon shrink-0 bg-mint-soft text-mint-ink"><i class="fa-solid fa-key"></i></span>
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2"><h2 class="card-title">Ключ сессий</h2><span class="badge badge-success"><span class="dot"></span>постоянный</span></div>
+                <p class="mt-1 text-sm text-ink-2">SECRET_KEY задан — входы переживают перезапуск.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card card-pad flex items-start gap-3 sm:col-span-2 xl:col-span-1">
+            <span class="stat-icon shrink-0" :class="dbState === 'ok' ? 'bg-mint-soft text-mint-ink' : (dbState === 'error' ? 'bg-danger-soft text-danger-ink' : 'bg-surface-3 text-ink-3')">
+                <i class="fa-solid fa-database"></i>
+            </span>
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="card-title">База данных</h2>
+                    <span class="badge" :class="dbState === 'ok' ? 'badge-success' : (dbState === 'error' ? 'badge-danger' : 'badge-neutral')">
+                        <span class="dot"></span><span x-text="dbState === 'ok' ? 'отвечает' : (dbState === 'error' ? 'ошибка' : 'проверяем…')"></span>
+                    </span>
                 </div>
-                
-                <div>
-                    <label class="block text-sm font-medium text-gray-400 mb-2">Добавить статус</label>
-                    <div class="flex space-x-2">
-                        <input type="text" placeholder="Новый статус..." 
-                               class="flex-1 bg-white/5 border border-white/10 rounded-2xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50">
-                        <button class="btn-primary px-4 py-2 rounded-2xl">
-                            <i class="fas fa-plus"></i>
-                        </button>
-                    </div>
+                <p class="mt-1 text-sm text-ink-2" x-text="dbState === 'error' ? dbError : 'Данные ниже получены из базы только что.'"></p>
+            </div>
+        </div>
+    </section>
+
+    {# ---------- Цифры ---------- #}
+    <section class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <template x-for="s in stats" :key="s.label">
+            <div class="stat">
+                <div class="stat-label" x-text="s.label"></div>
+                <div class="stat-value !text-2xl sm:!text-3xl">
+                    <span x-show="data" x-text="s.value ?? 0"></span>
+                    <span x-show="!data" class="skeleton inline-block h-8 w-14 align-middle"></span>
                 </div>
             </div>
-            
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        </template>
+    </section>
+
+    <div class="grid gap-4 xl:grid-cols-5">
+        {# ---------- Этапы доставки ---------- #}
+        <section class="card min-w-0 xl:col-span-3">
+            <div class="card-header">
                 <div>
-                    <label class="block text-sm font-medium text-gray-400 mb-2">Страны</label>
-                    <div class="bg-white/5 rounded-2xl p-4">
-                        <ul class="space-y-2">
-                            <li class="flex items-center justify-between py-2 border-b border-white/10">
-                                <span class="text-gray-300">Китай (CN)</span>
-                                <span class="text-green-400 text-sm">Активна</span>
-                            </li>
-                            <li class="flex items-center justify-between py-2 border-b border-white/10">
-                                <span class="text-gray-300">Корея (KR)</span>
-                                <span class="text-green-400 text-sm">Активна</span>
-                            </li>
-                            <li class="flex items-center justify-between py-2 last:border-0">
-                                <span class="text-gray-300">Япония (JP)</span>
-                                <span class="text-green-400 text-sm">Активна</span>
-                            </li>
-                        </ul>
-                    </div>
+                    <h2 class="card-title">Этапы доставки</h2>
+                    <p class="text-xs text-ink-3" x-text="`${SB.statuses.length} ${plural(SB.statuses.length, 'статус', 'статуса', 'статусов')} — в таком порядке их видят клиенты`"></p>
                 </div>
-                
-                <div>
-                    <label class="block text-sm font-medium text-gray-400 mb-2">Добавить страну</label>
-                    <div class="space-y-2">
-                        <div class="flex space-x-2">
-                            <input type="text" placeholder="Код страны (например: JP)" 
-                                   class="flex-1 bg-white/5 border border-white/10 rounded-2xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50">
-                            <input type="text" placeholder="Название (например: Япония)" 
-                                   class="flex-1 bg-white/5 border border-white/10 rounded-2xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50">
+            </div>
+            <ol class="card-pad">
+                <template x-for="(s, i) in SB.statuses" :key="s">
+                    <li class="relative flex gap-3 pb-4 last:pb-0">
+                        <span class="absolute bottom-0 left-[17px] top-9 w-0.5 bg-line" x-show="i < SB.statuses.length - 1"></span>
+                        <span class="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold tabular"
+                              :class="i === SB.statuses.length - 1 ? 'bg-mint-soft text-mint-ink ring-2 ring-mint' : 'bg-primary-soft text-primary'"
+                              x-text="i + 1"></span>
+                        <div class="min-w-0 flex-1 pt-1.5">
+                            <div class="flex items-center gap-2">
+                                <span class="text-base" x-text="statusInfo(s).emoji"></span>
+                                <span class="text-sm font-bold text-ink" x-text="statusInfo(s).short"></span>
+                            </div>
                         </div>
-                        <button class="btn-primary px-4 py-2 rounded-2xl w-full">
-                            <i class="fas fa-plus mr-2"></i>Добавить страну
-                        </button>
-                    </div>
-                </div>
+                    </li>
+                </template>
+            </ol>
+            <div class="border-t border-line px-4 py-3 text-xs font-semibold text-ink-3 sm:px-5">
+                <i class="fa-solid fa-code mr-1"></i>
+                Статусы задаются в коде — <span class="mono">app/config.py</span> (список <span class="mono">STATUSES</span>).
+                Чтобы изменить их, нужна правка кода и перезапуск. При смене статуса подписчики заказа получают уведомление в Telegram.
             </div>
-        </div>
-    </div>
+        </section>
 
-    <!-- Bot Settings -->
-    <div class="glass-effect rounded-2xl p-6">
-        <h3 class="text-lg font-semibold mb-4">Настройки бота</h3>
-        <div class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-gray-400 mb-2">Токен бота</label>
-                    <input type="password" value="••••••••••••••••••••••" 
-                           class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50">
+        <div class="min-w-0 space-y-4 xl:col-span-2">
+            {# ---------- Страны ---------- #}
+            <section class="card">
+                <div class="card-header"><h2 class="card-title">Страны заказов</h2></div>
+                <div class="card-pad space-y-2">
+                    <template x-for="c in ['KR', 'CN', 'JP']" :key="c">
+                        <div class="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2.5">
+                            <span class="country-tag lg" :data-c="c" x-text="c"></span>
+                            <span class="flex-1 text-sm font-extrabold text-ink" x-text="countryName(c)"></span>
+                        </div>
+                    </template>
+                    <p class="hint">В карточке заказа можно указать и другую страну — любой код из 2–3 латинских букв.</p>
                 </div>
-                
-                <div>
-                    <label class="block text-sm font-medium text-gray-400 mb-2">Webhook URL</label>
-                    <input type="text" readonly value="https://your-domain.com/telegram" 
-                           class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-2 text-gray-400">
-                </div>
-            </div>
-            
-            <div class="flex items-center justify-between p-4 bg-white/5 rounded-2xl">
-                <div>
-                    <p class="font-medium">Автоматические уведомления</p>
-                    <p class="text-sm text-gray-400">Отправлять уведомления при изменении статуса</p>
-                </div>
-                <label class="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" class="sr-only peer" checked>
-                    <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
-                </label>
-            </div>
-        </div>
-    </div>
+            </section>
 
-    <!-- Database Settings -->
-    <div class="glass-effect rounded-2xl p-6">
-        <h3 class="text-lg font-semibold mb-4">База данных</h3>
-        <div class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div class="text-center p-4 bg-white/5 rounded-2xl">
-                    <p class="text-2xl font-bold text-blue-400" id="total-orders">0</p>
-                    <p class="text-sm text-gray-400">Всего заказов</p>
+            {# ---------- Доступ ---------- #}
+            <section class="card">
+                <div class="card-header"><h2 class="card-title">Доступ</h2></div>
+                <div class="divide-y divide-line/70">
+                    {% if can("admin_users.view") %}
+                    <a href="/admin/admin-users" class="flex min-h-[56px] items-center gap-3 px-4 py-3 hover:bg-surface-2 sm:px-5">
+                        <span class="stat-icon shrink-0 bg-primary-soft text-primary"><i class="fa-solid fa-user-shield"></i></span>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm font-extrabold text-ink">Администраторы</div>
+                            <div class="text-xs text-ink-3">Учётные записи команды</div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-ink-3"></i>
+                    </a>
+                    {% endif %}
+                    {% if can("roles.view") %}
+                    <a href="/admin/roles" class="flex min-h-[56px] items-center gap-3 px-4 py-3 hover:bg-surface-2 sm:px-5">
+                        <span class="stat-icon shrink-0 bg-aqua-soft text-aqua-ink"><i class="fa-solid fa-key"></i></span>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm font-extrabold text-ink">Роли и доступ</div>
+                            <div class="text-xs text-ink-3">Что может делать каждая роль</div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-ink-3"></i>
+                    </a>
+                    {% endif %}
+                    <a href="/admin/profile" class="flex min-h-[56px] items-center gap-3 px-4 py-3 hover:bg-surface-2 sm:px-5">
+                        <span class="stat-icon shrink-0 bg-blush-soft text-blush-ink"><i class="fa-solid fa-user"></i></span>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm font-extrabold text-ink">Мой профиль</div>
+                            <div class="text-xs text-ink-3">Пароль и аватар</div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-ink-3"></i>
+                    </a>
                 </div>
-                
-                <div class="text-center p-4 bg-white/5 rounded-2xl">
-                    <p class="text-2xl font-bold text-green-400" id="total-participants">0</p>
-                    <p class="text-sm text-gray-400">Участников</p>
-                </div>
-                
-                <div class="text-center p-4 bg-white/5 rounded-2xl">
-                    <p class="text-2xl font-bold text-purple-400" id="total-subscriptions">0</p>
-                    <p class="text-sm text-gray-400">Подписок</p>
-                </div>
-            </div>
-            
-            <div class="flex space-x-4">
-                <button class="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 rounded-2xl transition-all duration-200">
-                    <i class="fas fa-download mr-2"></i>Экспорт данных
-                </button>
-                
-                <button class="px-4 py-2 bg-red-500/20 hover:bg-red-500/30 border border-red-500/20 hover:border-red-500/30 rounded-2xl transition-all duration-200 text-red-400">
-                    <i class="fas fa-trash mr-2"></i>Очистить кэш
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Danger Zone -->
-    <div class="glass-effect rounded-2xl p-6 border border-red-500/20">
-        <h3 class="text-lg font-semibold mb-4 text-red-400">Опасная зона</h3>
-        <div class="space-y-4">
-            <p class="text-gray-400 text-sm">Эти действия нельзя отменить. Будьте осторожны.</p>
-            
-            <div class="flex items-center justify-between p-4 bg-red-500/10 rounded-2xl">
-                <div>
-                    <p class="font-medium text-red-400">Удалить все данные</p>
-                    <p class="text-sm text-red-300">Полностью очистить базу данных</p>
-                </div>
-                <button class="px-4 py-2 bg-red-500 hover:bg-red-600 rounded-2xl transition-all duration-200">
-                    Удалить
-                </button>
-            </div>
-            
-            <div class="flex items-center justify-between p-4 bg-red-500/10 rounded-2xl">
-                <div>
-                    <p class="font-medium text-red-400">Пересоздать базу данных</p>
-                    <p class="text-sm text-red-300">Удалить и создать все таблицы заново</p>
-                </div>
-                <button class="px-4 py-2 bg-red-500 hover:bg-red-600 rounded-2xl transition-all duration-200">
-                    Пересоздать
-                </button>
-            </div>
+            </section>
         </div>
     </div>
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>
-document.addEventListener('alpine:init', () => {
-    // Загрузка статистики для страницы настроек
-    async function loadStats() {
-        try {
-            const response = await fetch('/admin/api/stats');
-            const data = await response.json();
-            
-            document.getElementById('total-orders').textContent = data.total_orders || 0;
-            document.getElementById('total-participants').textContent = data.total_participants || 0;
-            document.getElementById('total-subscriptions').textContent = data.total_subscriptions || 0;
-        } catch (error) {
-            console.error('Error loading stats:', error);
-        }
-    }
-    
-    loadStats();
-});
+function systemPage() {
+    return {
+        data: null, dbState: "loading", dbError: "",
+        get stats() {
+            const d = this.data || {};
+            return [
+                { label: "Заказов всего", value: d.total_orders },
+                { label: "В работе", value: d.active_orders },
+                { label: "Получены", value: d.completed_orders },
+                { label: "За 7 дней", value: d.orders_last_7_days },
+                { label: "Участники", value: d.total_participants },
+                { label: "Ждут оплаты", value: d.unpaid },
+                { label: "Подписки", value: d.total_subscriptions },
+                { label: "Клиенты с адресом", value: d.total_clients },
+            ];
+        },
+        async load() {
+            try {
+                this.data = await api("/admin/api/stats");
+                this.dbState = "ok";
+            } catch (e) {
+                this.dbState = "error";
+                this.dbError = e.message;
+                toastError(e);
+            }
+        },
+    };
+}
 </script>
 {% endblock %}

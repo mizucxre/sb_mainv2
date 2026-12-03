@@ -72,17 +72,12 @@ class GroupService:
             return
             
         async with db.pool.acquire() as conn:
-            # Используем executemany для массовой вставки
-            data = [(group_id, oid) for oid in order_ids]
-            try:
-                await conn.executemany("""
-                    INSERT INTO group_orders (group_id, order_id)
-                    VALUES ($1, $2)
-                    ON CONFLICT (group_id, order_id) DO NOTHING
-                """, data)
-            except Exception as e:
-                logger.error(f"Error adding orders to group: {e}")
-                raise
+            # Несуществующие order_id пропускаем, иначе FK уронит всю вставку
+            await conn.execute("""
+                INSERT INTO group_orders (group_id, order_id)
+                SELECT $1, order_id FROM orders WHERE order_id = ANY($2)
+                ON CONFLICT (group_id, order_id) DO NOTHING
+            """, group_id, list(order_ids))
 
     @staticmethod
     async def remove_orders_from_group(group_id: int, order_ids: List[str]):
@@ -119,3 +114,16 @@ class GroupService:
                 WHERE group_id = $1
             """, group_id)
             return [row['order_id'] for row in rows]
+
+    @staticmethod
+    async def get_groups_for_order(order_id: str) -> List[Group]:
+        """Группы, в которые входит заказ"""
+        async with db.pool.acquire() as conn:
+            rows = await conn.fetch("""
+                SELECT g.id, g.name, g.created_at
+                FROM groups g
+                JOIN group_orders go ON go.group_id = g.id
+                WHERE go.order_id = $1
+                ORDER BY g.name
+            """, order_id)
+            return [Group(**dict(row)) for row in rows]

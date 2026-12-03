@@ -1,179 +1,209 @@
 {% extends "base.html" %}
-
 {% block page_title %}Главная{% endblock %}
-
 {% block content %}
-<div x-data="dashboard()" class="space-y-4 lg:space-y-6">
-    <!-- Loading skeleton -->
-    <template x-if="loading">
-        <div class="space-y-4 lg:space-y-6">
-            <!-- Stats skeleton -->
-            <div class="responsive-grid gap-3 lg:gap-6">
-                <div class="glass-effect rounded-2xl p-4 lg:p-6 animate-pulse">
-                    <div class="h-3 bg-white/10 rounded w-1/2 mb-3 lg:mb-4"></div>
-                    <div class="h-6 lg:h-8 bg-white/10 rounded w-3/4"></div>
-                </div>
-                <div class="glass-effect rounded-2xl p-4 lg:p-6 animate-pulse">
-                    <div class="h-3 bg-white/10 rounded w-1/2 mb-3 lg:mb-4"></div>
-                    <div class="h-6 lg:h-8 bg-white/10 rounded w-3/4"></div>
-                </div>
-                <div class="glass-effect rounded-2xl p-4 lg:p-6 animate-pulse">
-                    <div class="h-3 bg-white/10 rounded w-1/2 mb-3 lg:mb-4"></div>
-                    <div class="h-6 lg:h-8 bg-white/10 rounded w-3/4"></div>
+<div x-data="dashboard()" x-init="load()">
+    {# ---------- Приветствие ---------- #}
+    <section class="relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-ocean-800 via-ocean-700 to-ocean-500 p-5 text-white shadow-card sm:p-7">
+        <span class="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-aqua/25 blur-2xl"></span>
+        <span class="absolute bottom-0 left-1/3 h-24 w-24 rounded-full bg-blush/25 blur-2xl"></span>
+        <i class="fa-solid fa-star sparkle right-[38%] top-6 text-sm"></i>
+        <i class="fa-regular fa-star sparkle right-[30%] bottom-6 text-xs text-blush"></i>
+        <div class="relative flex items-center gap-5">
+            <div class="min-w-0 flex-1">
+                <p class="text-sm font-bold text-aqua" x-text="greeting"></p>
+                <h1 class="mt-1 text-2xl !text-white sm:text-3xl">{{ current_admin.username }}, привет! 🫧</h1>
+                <p class="mt-2 max-w-xl text-sm font-semibold text-white/75">
+                    <template x-if="data">
+                        <span>Сейчас в работе <b class="text-white" x-text="data.active_orders"></b> <span x-text="plural(data.active_orders, 'заказ', 'заказа', 'заказов')"></span>,
+                        за неделю добавлено <b class="text-white" x-text="data.orders_last_7_days"></b>.</span>
+                    </template>
+                    <template x-if="!data"><span>Загружаем сводку…</span></template>
+                </p>
+                <div class="mt-4 flex flex-wrap gap-2">
+                    {% if can("orders.create") %}<a href="/admin/orders/new" class="btn btn-sm bg-white text-ocean-800 hover:bg-ocean-50"><i class="fa-solid fa-plus"></i>Новый заказ</a>{% endif %}
+                    {% if can("orders.create") %}<a href="/admin/import" class="btn btn-sm bg-white/15 text-white hover:bg-white/25"><i class="fa-solid fa-file-import"></i>Импорт из Excel</a>{% endif %}
+                    {% if can("broadcast.send") %}<a href="/admin/broadcast" class="btn btn-sm bg-white/15 text-white hover:bg-white/25"><i class="fa-solid fa-paper-plane"></i>Рассылка</a>{% endif %}
                 </div>
             </div>
+            <img src="/admin/static/img/jelly.webp" alt="" class="hidden h-32 w-32 shrink-0 animate-bob rounded-full object-cover shadow-pop ring-4 ring-white/20 sm:block">
         </div>
-    </template>
+    </section>
 
-    <!-- Content -->
-    <div x-show="!loading" class="space-y-4 lg:space-y-6 slide-up">
-        <!-- Stats Cards removed as requested -->
-
-        <!-- Quick Actions and Tutorial -->
-        <div class="responsive-grid gap-3 lg:gap-6">
-            <!-- Quick Actions Card -->
-            <div class="glass-effect rounded-2xl p-4 lg:p-6">
-                <h3 class="text-base lg:text-lg font-semibold mb-3 lg:mb-4">Быстрые действия</h3>
-                <div class="space-y-2 lg:space-y-3">
-                    <a href="/admin/orders/new" 
-                       class="flex items-center space-x-3 p-3 lg:p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all duration-200 group"
-                       data-touch-target>
-                        <div class="w-8 h-8 lg:w-10 lg:h-10 bg-blue-500/20 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-200">
-                            <i class="fas fa-plus text-blue-400 text-sm lg:text-base"></i>
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="font-medium text-sm lg:text-base truncate">Добавить заказ</p>
-                            <p class="text-xs lg:text-sm text-gray-400 truncate">Создать новый разбор</p>
-                        </div>
-                    </a>
-
-                    <a href="/admin/orders" 
-                       class="flex items-center space-x-3 p-3 lg:p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all duration-200 group"
-                       data-touch-target>
-                        <div class="w-8 h-8 lg:w-10 lg:h-10 bg-green-500/20 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-200">
-                            <i class="fas fa-edit text-green-400 text-sm lg:text-base"></i>
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="font-medium text-sm lg:text-base truncate">Управление заказами</p>
-                            <p class="text-xs lg:text-sm text-gray-400 truncate">Редактировать статусы</p>
-                        </div>
-                    </a>
-
-                    <a href="/admin/broadcast" 
-                       class="flex items-center space-x-3 p-3 lg:p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all duration-200 group"
-                       data-touch-target>
-                        <div class="w-8 h-8 lg:w-10 lg:h-10 bg-purple-500/20 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-200">
-                            <i class="fas fa-bullhorn text-purple-400 text-sm lg:text-base"></i>
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="font-medium text-sm lg:text-base truncate">Создать рассылку</p>
-                            <p class="text-xs lg:text-sm text-gray-400 truncate">Уведомления пользователям</p>
-                        </div>
-                    </a>
-
-                    <a href="/admin/reports" 
-                       class="flex items-center space-x-3 p-3 lg:p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all duration-200 group"
-                       data-touch-target>
-                        <div class="w-8 h-8 lg:w-10 lg:h-10 bg-orange-500/20 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-200">
-                            <i class="fas fa-chart-bar text-orange-400 text-sm lg:text-base"></i>
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="font-medium text-sm lg:text-base truncate">Просмотр отчетов</p>
-                            <p class="text-xs lg:text-sm text-gray-400 truncate">Аналитика и статистика</p>
-                        </div>
-                    </a>
+    {# ---------- Метрики ---------- #}
+    <section class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <template x-for="s in stats" :key="s.label">
+            <a :href="s.href" class="stat group block transition hover:-translate-y-0.5 hover:shadow-pop">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="stat-label" x-text="s.label"></div>
+                    <div class="stat-icon" :class="s.iconClass"><i class="fa-solid" :class="s.icon"></i></div>
                 </div>
+                <div class="stat-value">
+                    <span x-show="data" x-text="s.value"></span>
+                    <span x-show="!data" class="skeleton inline-block h-8 w-16 align-middle"></span>
+                </div>
+                <div class="mt-1 text-xs font-semibold text-ink-3" x-text="s.hint"></div>
+            </a>
+        </template>
+    </section>
+
+    <div class="grid gap-4 xl:grid-cols-5">
+        {# ---------- Путь заказов по статусам ---------- #}
+        <section class="card xl:col-span-3">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Где сейчас заказы</h2>
+                    <p class="text-xs text-ink-3">Количество заказов на каждом этапе доставки</p>
+                </div>
+                {% if can("orders.view") %}<a href="/admin/orders" class="btn-ghost btn-sm">Все заказы<i class="fa-solid fa-arrow-right text-xs"></i></a>{% endif %}
             </div>
-
-            <!-- Tutorial -->
-            <div class="glass-effect rounded-2xl p-4 lg:p-6">
-                <h3 class="text-base lg:text-lg font-semibold mb-3 lg:mb-4">Туториал по использованию</h3>
-                <div class="space-y-3 lg:space-y-4 text-sm">
-                    <div class="flex items-start space-x-3">
-                        <div class="w-6 h-6 bg-blue-500/20 rounded-full flex items-center justify-center mt-0.5">
-                            <span class="text-blue-400 text-xs font-bold">1</span>
+            <div class="card-pad space-y-2.5">
+                <template x-if="!data">
+                    <div class="space-y-3"><template x-for="i in 6"><div class="skeleton h-7"></div></template></div>
+                </template>
+                <template x-for="(st, i) in SB.statuses" :key="st">
+                    <a :href="'/admin/orders?status=' + encodeURIComponent(st)" x-show="data"
+                       class="group flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-2">
+                        <span class="w-6 text-center text-base" x-text="statusInfo(st).emoji"></span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="truncate text-[13px] font-bold text-ink-2 group-hover:text-ink" x-text="statusInfo(st).short"></span>
+                                <span class="text-sm font-extrabold tabular text-ink" x-text="count(st)"></span>
+                            </div>
+                            <div class="mt-1 h-2 overflow-hidden rounded-full bg-surface-3">
+                                <div class="h-full rounded-full transition-all duration-700"
+                                     :class="i === SB.statuses.length - 1 ? 'bg-mint' : 'bg-gradient-to-r from-aqua to-ocean-500'"
+                                     :style="`width: ${barWidth(st)}%`"></div>
+                            </div>
                         </div>
-                        <div>
-                            <span class="font-medium">Добавление заказов:</span>
-                            <p class="text-gray-400">Создавайте заказы вручную или импортируйте из Excel</p>
-                        </div>
-                    </div>
-                    
-                    <div class="flex items-start space-x-3">
-                        <div class="w-6 h-6 bg-green-500/20 rounded-full flex items-center justify-center mt-0.5">
-                            <span class="text-green-400 text-xs font-bold">2</span>
-                        </div>
-                        <div>
-                            <span class="font-medium">Управление статусами:</span>
-                            <p class="text-gray-400">Обновляйте статусы заказов по мере их движения</p>
-                        </div>
-                    </div>
-                    
-                    <div class="flex items-start space-x-3">
-                        <div class="w-6 h-6 bg-purple-500/20 rounded-full flex items-center justify-center mt-0.5">
-                            <span class="text-purple-400 text-xs font-bold">3</span>
-                        </div>
-                        <div>
-                            <span class="font-medium">Работа с участниками:</span>
-                            <p class="text-gray-400">Отслеживайте оплаты и отправляйте напоминания</p>
-                        </div>
-                    </div>
-                    
-                    <div class="flex items-start space-x-3">
-                        <div class="w-6 h-6 bg-orange-500/20 rounded-full flex items-center justify-center mt-0.5">
-                            <span class="text-orange-400 text-xs font-bold">4</span>
-                        </div>
-                        <div>
-                            <span class="font-medium">Адреса клиентов:</span>
-                            <p class="text-gray-400">Храните и управляйте адресами доставки</p>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="mt-4 lg:mt-6 pt-3 lg:pt-4 border-t border-white/10">
-                    <div class="text-xs lg:text-sm text-gray-400">
-                        <p>💡 <span class="font-medium">Совет:</span> Используйте фильтры для быстрого поиска нужных заказов</p>
-                    </div>
-                </div>
+                    </a>
+                </template>
             </div>
+        </section>
+
+        <div class="space-y-4 xl:col-span-2">
+            {# ---------- Оплаты ---------- #}
+            {% if can("participants.view") %}
+            <section class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Оплаты участников</h2>
+                    <a href="/admin/participants?paid=false" class="btn-ghost btn-sm">Должники<i class="fa-solid fa-arrow-right text-xs"></i></a>
+                </div>
+                <div class="card-pad">
+                    <div class="flex items-end justify-between">
+                        <div>
+                            <div class="text-3xl font-extrabold tabular" x-text="data ? paidPercent + '%' : '—'"></div>
+                            <div class="text-xs font-semibold text-ink-3">участников оплатили</div>
+                        </div>
+                        <div class="text-right text-sm font-bold">
+                            <div class="text-mint-ink"><span x-text="data?.payment_stats.paid ?? '—'"></span> оплатили</div>
+                            <div class="text-blush-ink"><span x-text="data?.payment_stats.unpaid ?? '—'"></span> ждут оплаты</div>
+                        </div>
+                    </div>
+                    <div class="progress mt-3 !h-3"><span :style="`width: ${paidPercent}%`"></span></div>
+                    <template x-if="data && data.top_unpaid_orders.length">
+                        <div class="mt-4">
+                            <div class="mb-2 text-xs font-extrabold uppercase tracking-wider text-ink-3">Больше всего должников</div>
+                            <template x-for="o in data.top_unpaid_orders" :key="o.order_id">
+                                <a :href="'/admin/orders/' + encodeURIComponent(o.order_id)" class="flex items-center justify-between rounded-xl px-2 py-1.5 hover:bg-surface-2">
+                                    <span class="mono font-bold" x-text="o.order_id"></span>
+                                    <span class="badge badge-pink" x-text="o.unpaid + ' ' + plural(o.unpaid, 'не оплатил', 'не оплатили', 'не оплатили')"></span>
+                                </a>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </section>
+            {% endif %}
+
+            {# ---------- Страны ---------- #}
+            <section class="card">
+                <div class="card-header"><h2 class="card-title">Откуда заказы</h2></div>
+                <div class="card-pad flex flex-wrap gap-2">
+                    <template x-for="(n, c) in (data?.country_stats || {})" :key="c">
+                        <div class="flex items-center gap-2 rounded-2xl border border-line bg-surface-2 px-3 py-2">
+                            <span class="country-tag lg" :data-c="c" x-text="c"></span>
+                            <div class="leading-tight">
+                                <div class="text-[13px] font-extrabold" x-text="countryName(c)"></div>
+                                <div class="text-xs font-semibold text-ink-3 tabular" x-text="n + ' ' + plural(n, 'заказ', 'заказа', 'заказов')"></div>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="data && !Object.keys(data.country_stats).length">
+                        <p class="text-sm text-ink-3">Пока нет заказов</p>
+                    </template>
+                </div>
+            </section>
         </div>
     </div>
-</div>
 
+    {# ---------- Последние заказы ---------- #}
+    {% if can("orders.view") %}
+    <section class="card mt-4">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Недавно обновлённые заказы</h2>
+                <p class="text-xs text-ink-3">Последние изменения статусов и данных</p>
+            </div>
+            <a href="/admin/orders" class="btn-ghost btn-sm">Открыть список<i class="fa-solid fa-arrow-right text-xs"></i></a>
+        </div>
+        <div class="divide-y divide-line/70">
+            <template x-if="!data"><div class="space-y-3 p-5"><template x-for="i in 4"><div class="skeleton h-10"></div></template></div></template>
+            <template x-for="o in (data?.recent_orders || [])" :key="o.order_id">
+                <a :href="'/admin/orders/' + encodeURIComponent(o.order_id)" class="flex items-center gap-3 px-4 py-3 hover:bg-surface-2 sm:px-5">
+                    <span class="country-tag lg shrink-0" :data-c="o.country" x-text="o.country"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="mono font-extrabold text-ink" x-text="o.order_id"></span>
+                            <span class="badge badge-neutral hidden sm:inline-flex" x-show="o.note" x-text="o.note"></span>
+                        </div>
+                        <div class="truncate text-xs font-semibold text-ink-3" x-text="o.client_name"></div>
+                    </div>
+                    <span :class="statusBadge(o.status)" class="hidden md:inline-flex" x-text="o.status"></span>
+                    <span class="text-xs font-semibold text-ink-3 whitespace-nowrap" x-text="timeAgo(o.updated_at)"></span>
+                </a>
+            </template>
+            <template x-if="data && !data.recent_orders.length">
+                <div class="empty-state"><img src="/admin/static/img/jelly.webp" alt=""><h3>Заказов пока нет</h3><p>Создайте первый заказ или импортируйте их из Excel.</p></div>
+            </template>
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
 <script>
-document.addEventListener('alpine:init', () => {
-    Alpine.data('dashboard', () => ({
-        loading: true,
-        stats: {},
-        
-        init() {
-            this.loadData();
+function dashboard() {
+    return {
+        data: null,
+        get greeting() {
+            const h = new Date().getHours();
+            return h < 6 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер";
         },
-        
-        async loadData() {
-            try {
-                const response = await fetch('/admin/api/stats');
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                const statsData = await response.json();
-                this.stats = statsData;
-                
-            } catch (error) {
-                console.error('Error loading dashboard data:', error);
-                this.showError('Ошибка загрузки данных: ' + error.message);
-            } finally {
-                this.loading = false;
-            }
+        get stats() {
+            const d = this.data || {};
+            return [
+                { label: "В работе", value: d.active_orders, hint: `из ${d.total_orders ?? "—"} заказов`, icon: "fa-box-open", iconClass: "bg-primary-soft text-primary", href: "/admin/orders" },
+                { label: "За 7 дней", value: d.orders_last_7_days, hint: "новых заказов", icon: "fa-bolt", iconClass: "bg-star-soft text-star-ink", href: "/admin/orders" },
+                { label: "Ждут оплаты", value: d.payment_stats?.unpaid, hint: "участников разборов", icon: "fa-hourglass-half", iconClass: "bg-blush-soft text-blush-ink", href: "/admin/participants?paid=false" },
+                { label: "Клиенты", value: d.total_clients, hint: `${d.total_subscriptions ?? "—"} подписок на статусы`, icon: "fa-heart", iconClass: "bg-aqua-soft text-aqua-ink", href: "/admin/addresses" },
+            ];
         },
-        
-        showError(message) {
-            console.error('Dashboard error:', message);
-            if (window.Alpine && Alpine.$data && Alpine.$data.pageUtils) {
-                Alpine.$data.pageUtils.showNotification(message, 'error');
-            }
-        }
-    }));
-});
+        get paidPercent() {
+            const p = this.data?.payment_stats;
+            return p && p.total ? Math.round((p.paid / p.total) * 100) : 0;
+        },
+        count(st) { return this.data?.status_stats?.[st] || 0; },
+        barWidth(st) {
+            const max = Math.max(1, ...Object.values(this.data?.status_stats || { a: 1 }));
+            const n = this.count(st);
+            return n ? Math.max(3, Math.round((n / max) * 100)) : 0;
+        },
+        async load() {
+            try { this.data = await api("/admin/api/dashboard"); }
+            catch (e) { toastError(e); }
+        },
+    };
+}
 </script>
 {% endblock %}

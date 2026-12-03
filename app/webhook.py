@@ -153,5 +153,12 @@ async def root():
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "database": "connected"}
+    try:
+        async with db.pool.acquire() as conn:
+            await conn.fetchval("SELECT 1")
+        database = "connected"
+    except Exception:
+        database = "error"
+    return {"status": "ok" if database == "connected" else "degraded", "database": database,
+            "bot": application is not None}
 

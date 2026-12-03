@@ -12,12 +12,25 @@ class Database:
         if not database_url:
             raise ValueError("NEON_DATABASE_URL not set in environment variables")
         
-        self.pool = await asyncpg.create_pool(database_url)
+        self.pool = await asyncpg.create_pool(database_url, min_size=1, max_size=10, command_timeout=60)
         await self.init_tables()
     
     async def init_tables(self):
         """Инициализация таблиц"""
         async with self.pool.acquire() as conn:
+            # Таблица ролей
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS roles (
+                    id SERIAL PRIMARY KEY,
+                    name VARCHAR(100) NOT NULL UNIQUE,
+                    description TEXT,
+                    permissions JSONB NOT NULL DEFAULT '[]',
+                    is_default BOOLEAN DEFAULT FALSE,
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            ''')
+
             # Таблица администраторов
             await conn.execute('''
                 CREATE TABLE IF NOT EXISTS admin_users (
@@ -103,18 +116,6 @@ class Database:
                 )
             ''')
             
-            # Таблица ролей
-            await conn.execute('''
-                CREATE TABLE IF NOT EXISTS roles (
-                    id SERIAL PRIMARY KEY,
-                    name VARCHAR(100) NOT NULL UNIQUE,
-                    description TEXT,
-                    permissions JSONB NOT NULL DEFAULT '[]',
-                    is_default BOOLEAN DEFAULT FALSE,
-                    created_at TIMESTAMPTZ DEFAULT NOW(),
-                    updated_at TIMESTAMPTZ DEFAULT NOW()
-                )
-            ''')
             
 
             
@@ -148,27 +149,6 @@ class Database:
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_admin_users_role_id ON admin_users(role_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_roles_name ON roles(name)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_groups_created_at ON groups(created_at)')
-
-            # Создаем супер-администратора по умолчанию, если нет пользователей
-            result = await conn.fetchval("SELECT COUNT(*) FROM admin_users")
-            if result == 0:
-                from app.utils.security import hash_password
-                default_password = os.getenv("ADMIN_DEFAULT_PASSWORD", "admin123")
-                # Получаем ID роли супер-администратора
-                super_admin_role_id = await conn.fetchval("SELECT id FROM roles WHERE name = 'Супер-администратор'")
-                if not super_admin_role_id:
-                    # Если роль не найдена, создаем её
-                    await conn.execute('''
-                        INSERT INTO roles (name, description, permissions, is_default)
-                        VALUES ('Супер-администратор', 'Полный доступ ко всем функциям', '[]', FALSE)
-                        RETURNING id
-                    ''')
-                    super_admin_role_id = await conn.fetchval("SELECT id FROM roles WHERE name = 'Супер-администратор'")
-                
-                await conn.execute('''
-                    INSERT INTO admin_users (username, email, password_hash, role_id, is_active)
-                    VALUES ($1, $2, $3, $4, $5)
-                ''', 'admin', 'admin@seabluu.com', hash_password(default_password), super_admin_role_id, True)
 
 # Глобальный экземпляр базы данных
 db = Database()

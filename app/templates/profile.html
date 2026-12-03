@@ -1,254 +1,303 @@
 {% extends "base.html" %}
-
-{% block page_title %}Мой профиль{% endblock %}
-
+{% block page_title %}Профиль{% endblock %}
 {% block content %}
-<div class="max-w-2xl mx-auto space-y-6">
-    <!-- Profile Info -->
-    <div class="glass-effect rounded-2xl p-6">
-        <h3 class="text-lg font-semibold mb-4">Информация профиля</h3>
-        
-        <div class="flex items-center space-x-6 mb-6">
-            <div class="relative">
-                <img id="avatar-preview" 
-                     src="{{ current_admin.avatar_url or 'https://ui-avatars.com/api/?name=' + current_admin.username + '&background=random&size=128' }}" 
-                     alt="{{ current_admin.username }}" 
-                     class="w-20 h-20 rounded-2xl">
-                <input type="file" id="avatar-input" accept="image/*" class="hidden">
-                <button onclick="document.getElementById('avatar-input').click()" 
-                        class="absolute -bottom-2 -right-2 bg-blue-500 hover:bg-blue-600 text-white p-2 rounded-full transition-all duration-200">
-                    <i class="fas fa-camera text-sm"></i>
-                </button>
-            </div>
-            <div>
-                <h4 class="text-xl font-semibold">{{ current_admin.username }}</h4>
-                <p class="text-gray-400">
-                    {% if current_admin.role == 'Супер-администратор' %}
-                    Супер-администратор
-                    {% else %}
-                    Администратор
-                    {% endif %}
+<div x-data="profilePage()" class="mx-auto max-w-3xl space-y-4">
+
+    {# ---------- Шапка профиля ---------- #}
+    <section class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-ocean-800 via-ocean-700 to-ocean-500 p-5 text-white shadow-card sm:p-7">
+        <span class="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-aqua/25 blur-2xl"></span>
+        <span class="absolute bottom-0 left-1/4 h-24 w-24 rounded-full bg-blush/25 blur-2xl"></span>
+        <i class="fa-solid fa-star sparkle right-8 top-6 text-sm"></i>
+        <div class="relative flex items-center gap-4 sm:gap-5">
+            <span class="avatar h-20 w-20 shrink-0 text-2xl ring-4 ring-white/25 sm:h-24 sm:w-24 sm:text-3xl">
+                <template x-if="savedAvatar && !savedBroken"><img :src="savedAvatar" alt="" referrerpolicy="no-referrer" @error="savedBroken = true"></template>
+                <template x-if="!savedAvatar || savedBroken"><span x-text="initials(me.username)"></span></template>
+            </span>
+            <div class="min-w-0 flex-1">
+                <h1 class="truncate text-2xl !text-white sm:text-3xl">{{ current_admin.username }}</h1>
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <span class="badge bg-white/15 text-white">
+                        <i class="fa-solid {{ 'fa-crown text-star' if current_admin.is_super else 'fa-key' }}"></i>{{ current_admin.role }}
+                    </span>
+                </div>
+                <p class="mt-2 truncate text-sm font-semibold text-white/75">
+                    <i class="fa-solid fa-envelope mr-1 text-xs"></i><span x-text="savedEmail || 'email не указан'"></span>
                 </p>
             </div>
         </div>
+    </section>
 
-        <form x-data="profileForm()" @submit.prevent="updateProfile()" class="space-y-4">
+    {# ---------- Личные данные ---------- #}
+    <form class="card" @submit.prevent="saveProfile()" novalidate>
+        <div class="card-header">
             <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Email</label>
-                <input type="email" x-model="formData.email"
-                       class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                       placeholder="Введите email">
+                <h2 class="card-title">Личные данные</h2>
+                <p class="text-xs text-ink-3">Email и аватар видны коллегам</p>
+            </div>
+        </div>
+        <div class="card-pad space-y-4">
+            <div>
+                <label class="label" for="p-email">Email</label>
+                <input id="p-email" type="email" inputmode="email" class="input" :class="errors.email && 'is-invalid'"
+                       x-model.trim="profile.email" @input="errors.email = ''" placeholder="name@example.com"
+                       autocomplete="email" autocapitalize="none" spellcheck="false">
+                <p class="field-error" x-show="errors.email" x-text="errors.email"></p>
             </div>
 
-            {% if current_admin.role == 'Супер-администратор' %}
             <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Роль</label>
-                <select x-model="formData.role"
-                        class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50">
-                    <option value="admin">Администратор</option>
-                    <option value="Супер-администратор">Супер-администратор</option>
-                </select>
+                <label class="label" for="p-avatar">Аватар</label>
+                <div class="flex items-start gap-3">
+                    <span class="avatar h-14 w-14 shrink-0 text-lg">
+                        <template x-if="previewOk"><img :src="profile.avatar_url" alt="" referrerpolicy="no-referrer" @error="previewBroken = true" @load="previewBroken = false"></template>
+                        <template x-if="!previewOk"><span x-text="initials(me.username)"></span></template>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex gap-2">
+                            <input id="p-avatar" type="url" inputmode="url" class="input min-w-0 flex-1" :class="errors.avatar && 'is-invalid'"
+                                   x-model.trim="profile.avatar_url" @input="errors.avatar = ''; previewBroken = false"
+                                   placeholder="https://…/photo.jpg" maxlength="255"
+                                   autocomplete="photo" autocapitalize="none" autocorrect="off" spellcheck="false">
+                            <button type="button" class="btn-secondary btn-icon min-h-[44px] w-11 shrink-0" x-show="profile.avatar_url" x-cloak
+                                    @click="profile.avatar_url = ''; errors.avatar = ''" aria-label="Убрать аватар" title="Убрать аватар">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <p class="field-error" x-show="errors.avatar" x-text="errors.avatar"></p>
+                        <p class="hint" x-show="!errors.avatar && previewBroken && profile.avatar_url" x-cloak>Картинка по этой ссылке не открывается — проверьте адрес.</p>
+                        <p class="hint" x-show="!errors.avatar && !(previewBroken && profile.avatar_url)">Ссылка на картинку, начинается с https://. Пусто — покажем инициалы.</p>
+                    </div>
+                </div>
             </div>
-            {% endif %}
 
-            <div class="flex justify-end pt-4">
-                <button type="submit" :disabled="loading"
-                        class="btn-primary px-6 py-2 rounded-2xl font-medium disabled:opacity-50">
-                    <i class="fas fa-spinner fa-spin mr-2" x-show="loading"></i>
-                    Обновить профиль
+            <div class="flex justify-end">
+                <button type="submit" class="btn-primary min-h-[44px] w-full sm:w-auto" :disabled="savingProfile || !profileDirty">
+                    <i class="fa-solid" :class="savingProfile ? 'fa-spinner fa-spin' : 'fa-check'"></i>Сохранить
                 </button>
             </div>
-        </form>
-    </div>
+        </div>
+    </form>
 
-    <!-- Change Password -->
-    <div class="glass-effect rounded-2xl p-6">
-        <h3 class="text-lg font-semibold mb-4">Смена пароля</h3>
-        
-        <form x-data="passwordForm()" @submit.prevent="changePassword()" class="space-y-4">
+    {# ---------- Смена пароля ---------- #}
+    <form class="card" @submit.prevent="savePassword()" novalidate>
+        <div class="card-header">
             <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Текущий пароль</label>
-                <input type="password" x-model="formData.current_password" required
-                       class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                       placeholder="Введите текущий пароль">
+                <h2 class="card-title">Пароль</h2>
+                <p class="text-xs text-ink-3">Не короче 8 символов</p>
             </div>
-
+            <button type="button" class="btn-ghost btn-sm min-h-[40px]" @click="showPw = !showPw">
+                <i class="fa-solid" :class="showPw ? 'fa-eye-slash' : 'fa-eye'"></i><span x-text="showPw ? 'Скрыть' : 'Показать'"></span>
+            </button>
+        </div>
+        <div class="card-pad space-y-4">
+            {# скрытое поле логина — подсказка менеджерам паролей #}
+            <input type="text" class="hidden" name="username" value="{{ current_admin.username }}" autocomplete="username" tabindex="-1" aria-hidden="true">
             <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Новый пароль</label>
-                <input type="password" x-model="formData.new_password" required
-                       class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                       placeholder="Введите новый пароль">
+                <label class="label" for="p-current">Текущий пароль</label>
+                <input id="p-current" class="input" :class="errors.current && 'is-invalid'" :type="showPw ? 'text' : 'password'"
+                       x-model="pw.current" @input="errors.current = ''" autocomplete="current-password" autocapitalize="none" spellcheck="false">
+                <p class="field-error" x-show="errors.current" x-text="errors.current"></p>
             </div>
-
-            <div class="flex justify-end pt-4">
-                <button type="submit" :disabled="loading"
-                        class="btn-primary px-6 py-2 rounded-2xl font-medium disabled:opacity-50">
-                    <i class="fas fa-spinner fa-spin mr-2" x-show="loading"></i>
-                    Сменить пароль
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label class="label" for="p-new">Новый пароль</label>
+                    <input id="p-new" class="input" :class="errors.new && 'is-invalid'" :type="showPw ? 'text' : 'password'"
+                           x-model="pw.new" @input="errors.new = ''" autocomplete="new-password" autocapitalize="none" spellcheck="false">
+                    <p class="field-error" x-show="errors.new" x-text="errors.new"></p>
+                    <div x-show="pw.new && !errors.new" x-cloak class="mt-2">
+                        <div class="progress"><span :style="`width: ${strength.pct}%`"></span></div>
+                        <p class="hint"><b :class="strength.cls" x-text="strength.label"></b></p>
+                    </div>
+                </div>
+                <div>
+                    <label class="label" for="p-confirm">Повторите пароль</label>
+                    <input id="p-confirm" class="input" :class="errors.confirm && 'is-invalid'" :type="showPw ? 'text' : 'password'"
+                           x-model="pw.confirm" @input="errors.confirm = ''" autocomplete="new-password" autocapitalize="none" spellcheck="false">
+                    <p class="field-error" x-show="errors.confirm" x-text="errors.confirm"></p>
+                    <p class="hint text-mint-ink" x-show="pw.confirm && pw.confirm === pw.new && !errors.confirm" x-cloak><i class="fa-solid fa-check"></i> Совпадает</p>
+                </div>
+            </div>
+            <div class="flex justify-end">
+                <button type="submit" class="btn-primary min-h-[44px] w-full sm:w-auto" :disabled="savingPw">
+                    <i class="fa-solid" :class="savingPw ? 'fa-spinner fa-spin' : 'fa-lock'"></i>Сменить пароль
                 </button>
             </div>
-        </form>
-    </div>
+        </div>
+    </form>
+
+    {# ---------- Мои права ---------- #}
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Мои права</h2>
+                <p class="text-xs text-ink-3">Роль «{{ current_admin.role }}»</p>
+            </div>
+            <span class="badge" :class="me.is_super ? 'badge-warn' : 'badge-info'"
+                  x-text="me.is_super ? 'полный доступ' : `${myPermCount} ${plural(myPermCount, 'право', 'права', 'прав')}`"></span>
+        </div>
+        <div class="card-pad">
+            <template x-if="me.is_super">
+                <div class="flex items-start gap-3 rounded-2xl bg-star-soft p-4">
+                    <i class="fa-solid fa-crown mt-0.5 text-star-ink"></i>
+                    <div>
+                        <div class="font-extrabold text-star-ink">Полный доступ</div>
+                        <p class="text-sm text-star-ink">Вы супер-администратор: доступны все разделы и действия, включая управление ролями.</p>
+                    </div>
+                </div>
+            </template>
+            <template x-if="!me.is_super && !myPermCount">
+                <p class="text-sm text-ink-2">У вашей роли пока нет прав — доступны только главная и чат команды. Обратитесь к супер-администратору.</p>
+            </template>
+            <template x-if="!me.is_super && myPermCount">
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <template x-for="g in myGroups" :key="g.id">
+                        <div class="rounded-2xl border border-line p-3">
+                            <div class="flex items-center gap-2">
+                                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-sm text-primary"><i class="fa-solid" :class="g.icon"></i></span>
+                                <span class="font-extrabold" x-text="g.label"></span>
+                            </div>
+                            <ul class="mt-2 space-y-1">
+                                <template x-for="p in g.items" :key="p.id">
+                                    <li class="flex items-center gap-2 text-sm text-ink-2"><i class="fa-solid fa-check text-xs text-mint"></i><span x-text="p.name"></span></li>
+                                </template>
+                            </ul>
+                        </div>
+                    </template>
+                </div>
+            </template>
+        </div>
+    </section>
+
+    {# ---------- Выход ---------- #}
+    <section class="card card-pad flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <div class="font-extrabold">Выйти из админки</div>
+            <p class="text-sm text-ink-2">На этом устройстве придётся снова ввести логин и пароль.</p>
+        </div>
+        <a href="/admin/logout" class="btn-danger-soft min-h-[44px]"><i class="fa-solid fa-arrow-right-from-bracket"></i>Выйти</a>
+    </section>
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>
-// Обработка загрузки аватарки
-document.getElementById('avatar-input').addEventListener('change', function(e) {
-    const file = e.target.files[0];
-    if (file) {
-        // Проверяем тип файла
-        if (!file.type.startsWith('image/')) {
-            alert('Пожалуйста, выберите изображение');
-            return;
-        }
+function profilePage() {
+    const CATEGORIES = [
+        { id: "orders", label: "Заказы", icon: "fa-box" },
+        { id: "participants", label: "Участники", icon: "fa-user-group" },
+        { id: "addresses", label: "Адреса", icon: "fa-location-dot" },
+        { id: "reports", label: "Отчёты", icon: "fa-chart-simple" },
+        { id: "broadcast", label: "Рассылки", icon: "fa-paper-plane" },
+        { id: "admin_users", label: "Администраторы", icon: "fa-user-shield" },
+        { id: "roles", label: "Роли", icon: "fa-key" },
+        { id: "settings", label: "Система", icon: "fa-sliders" },
+    ];
+    // Названия прав (совпадают с RoleService.PERMISSIONS); неизвестные покажем как есть
+    const PERM_NAMES = {
+        "orders.view": "Просмотр заказов", "orders.create": "Создание заказов", "orders.edit": "Редактирование заказов", "orders.delete": "Удаление заказов",
+        "participants.view": "Просмотр участников", "participants.edit": "Редактирование участников",
+        "addresses.view": "Просмотр адресов", "addresses.export": "Экспорт адресов",
+        "reports.view": "Просмотр отчётов", "reports.export": "Экспорт отчётов",
+        "broadcast.send": "Отправка рассылок",
+        "admin_users.view": "Просмотр администраторов", "admin_users.create": "Создание администраторов",
+        "admin_users.edit": "Редактирование администраторов", "admin_users.delete": "Удаление администраторов",
+        "roles.view": "Просмотр ролей", "roles.create": "Создание ролей", "roles.edit": "Редактирование ролей", "roles.delete": "Удаление ролей",
+        "settings.view": "Просмотр настроек", "settings.edit": "Редактирование настроек",
+    };
+    const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+    const savedEmail = {{ (current_admin.email or "") | tojson }};
+    const savedAvatar = {{ (current_admin.avatar_url or "") | tojson }};
 
-        // Проверяем размер файла (максимум 5MB)
-        if (file.size > 5 * 1024 * 1024) {
-            alert('Размер файла не должен превышать 5MB');
-            return;
-        }
+    return {
+        me: SB.user || { username: "", permissions: [], is_super: false },
+        savedEmail, savedAvatar, savedBroken: false,
+        profile: { email: savedEmail, avatar_url: savedAvatar },
+        previewBroken: false,
+        pw: { current: "", new: "", confirm: "" },
+        showPw: false, savingProfile: false, savingPw: false,
+        errors: { email: "", avatar: "", current: "", new: "", confirm: "" },
 
-        // Показываем превью
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            document.getElementById('avatar-preview').src = e.target.result;
-            
-            // Отправляем на сервер
-            uploadAvatar(file);
-        };
-        reader.readAsDataURL(file);
-    }
-});
-
-async function uploadAvatar(file) {
-    const formData = new FormData();
-    formData.append('avatar', file);
-
-    try {
-        const response = await fetch('/admin/api/admin/profile/avatar', {
-            method: 'POST',
-            body: formData
-        });
-
-        const result = await response.json();
-
-        if (response.ok) {
-            showNotification('Аватарка успешно обновлена', 'success');
-            // Обновляем аватарку во всех местах на странице
-            document.querySelectorAll('img[src*="avatar"]').forEach(img => {
-                if (img.src.includes('ui-avatars.com') || img.src.includes('gravatar')) {
-                    img.src = result.avatar_url + '?t=' + new Date().getTime();
+        get previewOk() { return /^https:\/\/\S+$/.test(this.profile.avatar_url) && !this.previewBroken; },
+        get profileDirty() { return this.profile.email !== this.savedEmail || this.profile.avatar_url !== this.savedAvatar; },
+        get myGroups() {
+            const perms = [...new Set(this.me.permissions || [])];
+            const groups = [];
+            for (const id of perms) {
+                const catId = id.split(".")[0];
+                let g = groups.find((x) => x.id === catId);
+                if (!g) {
+                    g = { ...(CATEGORIES.find((c) => c.id === catId) || { id: catId, label: catId, icon: "fa-circle" }), items: [] };
+                    groups.push(g);
                 }
-            });
-        } else {
-            showNotification(result.detail || 'Ошибка при загрузке аватарки', 'error');
-        }
-    } catch (error) {
-        console.error('Error uploading avatar:', error);
-        showNotification('Ошибка при загрузке аватарки', 'error');
-    }
-}
-
-function showNotification(message, type) {
-    if (window.Alpine && Alpine.$data && Alpine.$data.pageUtils) {
-        Alpine.$data.pageUtils.showNotification(message, type);
-    } else {
-        alert(message);
-    }
-}
-
-document.addEventListener('alpine:init', () => {
-    Alpine.data('profileForm', () => ({
-        loading: false,
-        formData: {
-            email: '',
-            role: '{{ current_admin.role }}'
+                g.items.push({ id, name: PERM_NAMES[id] || id });
+            }
+            const order = CATEGORIES.map((c) => c.id);
+            return groups.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
         },
-        
-        async updateProfile() {
-            this.loading = true;
+        get myPermCount() { return new Set(this.me.permissions || []).size; },
+        get strength() {
+            const p = this.pw.new || "";
+            if (p.length < 8) return { pct: Math.max(8, p.length * 6), label: `Слишком короткий — ещё ${8 - p.length}`, cls: "text-danger" };
+            let s = 0;
+            if (p.length >= 12) s++;
+            if (p.length >= 16) s++;
+            if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++;
+            if (/\d/.test(p)) s++;
+            if (/[^A-Za-z0-9]/.test(p)) s++;
+            if (s <= 1) return { pct: 35, label: "Слабый", cls: "text-danger" };
+            if (s <= 3) return { pct: 65, label: "Средний", cls: "text-star-ink" };
+            return { pct: 100, label: "Надёжный", cls: "text-mint-ink" };
+        },
+
+        async saveProfile() {
+            this.errors.email = ""; this.errors.avatar = "";
+            const { email, avatar_url } = this.profile;
+            if (email && !EMAIL_RE.test(email)) this.errors.email = "Похоже, в email опечатка";
+            if (avatar_url && !avatar_url.startsWith("https://")) this.errors.avatar = "Ссылка должна начинаться с https://";
+            else if (avatar_url.length > 255) this.errors.avatar = "Слишком длинная ссылка (до 255 символов)";
+            if (this.errors.email || this.errors.avatar) return;
+
+            this.savingProfile = true;
+            const avatarChanged = avatar_url !== this.savedAvatar;
             try {
-                const response = await fetch('/admin/api/admin/profile', {
-                    method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(this.formData)
-                });
-                
-                const result = await response.json();
-                
-                if (response.ok) {
-                    this.showNotification(result.message, 'success');
-                    // Обновляем страницу чтобы применить изменения
-                    setTimeout(() => location.reload(), 1000);
-                } else {
-                    this.showNotification(result.detail, 'error');
+                await api("/admin/api/admin/profile", { method: "PUT", body: { email, avatar_url } });
+                if (avatarChanged) {
+                    toast("Профиль обновлён — обновляем страницу");
+                    setTimeout(() => location.reload(), 700);
+                    return;
                 }
-                
-            } catch (error) {
-                console.error('Error updating profile:', error);
-                this.showNotification('Ошибка при обновлении профиля', 'error');
-            } finally {
-                this.loading = false;
+                this.savedEmail = email;
+                toast("Профиль обновлён");
+            } catch (e) {
+                const m = (e.message || "").toLowerCase();
+                if (m.includes("email")) this.errors.email = e.message;
+                else if (m.includes("аватар") || m.includes("ссылк")) this.errors.avatar = e.message;
+                else toastError(e);
             }
+            this.savingProfile = false;
         },
-        
-        showNotification(message, type) {
-            if (window.Alpine && Alpine.$data && Alpine.$data.pageUtils) {
-                Alpine.$data.pageUtils.showNotification(message, type);
-            } else {
-                alert(message);
-            }
-        }
-    }));
-    
-    Alpine.data('passwordForm', () => ({
-        loading: false,
-        formData: {
-            current_password: '',
-            new_password: ''
-        },
-        
-        async changePassword() {
-            this.loading = true;
+
+        async savePassword() {
+            this.errors.current = ""; this.errors.new = ""; this.errors.confirm = "";
+            if (!this.pw.current) this.errors.current = "Введите текущий пароль";
+            if (this.pw.new.length < 8) this.errors.new = "Новый пароль — не короче 8 символов";
+            else if (this.pw.new === this.pw.current) this.errors.new = "Новый пароль совпадает с текущим";
+            if (!this.errors.new && this.pw.confirm !== this.pw.new) this.errors.confirm = "Пароли не совпадают";
+            if (this.errors.current || this.errors.new || this.errors.confirm) return;
+
+            this.savingPw = true;
             try {
-                const response = await fetch('/admin/api/admin/profile/password', {
-                    method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(this.formData)
-                });
-                
-                const result = await response.json();
-                
-                if (response.ok) {
-                    this.showNotification(result.message, 'success');
-                    this.formData = {
-                        current_password: '',
-                        new_password: ''
-                    };
-                } else {
-                    this.showNotification(result.detail, 'error');
-                }
-                
-            } catch (error) {
-                console.error('Error changing password:', error);
-                this.showNotification('Ошибка при смене пароля', 'error');
-            } finally {
-                this.loading = false;
-            }
+                await api("/admin/api/admin/profile/password", { method: "PUT", body: { current_password: this.pw.current, new_password: this.pw.new } });
+                this.pw = { current: "", new: "", confirm: "" };
+                this.showPw = false;
+                toast("Пароль изменён");
+            } catch (e) {
+                const m = (e.message || "").toLowerCase();
+                if (m.includes("текущ")) this.errors.current = e.message;
+                else if (m.includes("пароль")) this.errors.new = e.message;
+                else toastError(e);
+            } finally { this.savingPw = false; }
         },
-        
-        showNotification(message, type) {
-            if (window.Alpine && Alpine.$data && Alpine.$data.pageUtils) {
-                Alpine.$data.pageUtils.showNotification(message, type);
-            } else {
-                alert(message);
-            }
-        }
-    }));
-});
+    };
+}
 </script>
 {% endblock %}

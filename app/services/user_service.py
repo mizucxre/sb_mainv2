@@ -70,7 +70,7 @@ class AddressService:
         try:
             async with db.pool.acquire() as conn:
                 rows = await conn.fetch(
-                    "SELECT user_id, username, full_name, phone, city, address, postcode, created_at, updated_at FROM addresses WHERE username = ANY($1)",
+                    "SELECT user_id, username, full_name, phone, city, address, postcode, created_at, updated_at FROM addresses WHERE lower(username) = ANY($1)",
                     [u.lower().lstrip('@') for u in usernames]
                 )
                 addresses = []
@@ -119,7 +119,7 @@ class AddressService:
         try:
             async with db.pool.acquire() as conn:
                 row = await conn.fetchrow(
-                    "SELECT user_id, username, full_name, phone, city, address, postcode, created_at, updated_at FROM addresses WHERE username = $1 LIMIT 1",
+                    "SELECT user_id, username, full_name, phone, city, address, postcode, created_at, updated_at FROM addresses WHERE lower(username) = $1 ORDER BY updated_at DESC LIMIT 1",
                     username.lower().lstrip('@')
                 )
                 if row:

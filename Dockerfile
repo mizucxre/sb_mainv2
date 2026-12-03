@@ -21,4 +21,4 @@ RUN rm -f /app/app/main.py
 ENV PORT=8080
 ENV PYTHONPATH=/app
 
-CMD ["sh", "-c", "uvicorn app.webhook:app --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "uvicorn app.webhook:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips='*'"]

@@ -1,234 +1,330 @@
 {% extends "base.html" %}
-
-{% block page_title %}Отчеты и аналитика{% endblock %}
-
+{% block page_title %}Отчёты{% endblock %}
 {% block content %}
-<div x-data="reports()" class="space-y-6">
-    <!-- Loading State -->
-    <div x-show="loading" class="text-center py-12">
-        <i class="fas fa-spinner fa-spin text-blue-400 text-4xl mb-4"></i>
-        <p class="text-gray-400 text-lg">Загрузка отчетов...</p>
+<div x-data="reportsPage()" x-init="load()">
+
+    {# ---------- Заголовок ---------- #}
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Отчёты</h1>
+            <p class="page-subtitle">Аналитика по заказам, участникам и оплатам</p>
+        </div>
+        <button class="btn-secondary min-h-[44px] self-start sm:self-auto" :disabled="loading" @click="load()">
+            <i class="fa-solid fa-rotate" :class="loading && 'fa-spin'"></i>Обновить
+        </button>
     </div>
 
-    <!-- Stats Cards -->
-    <div x-show="!loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div class="glass-effect rounded-2xl p-6 card-hover">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-400 text-sm font-medium">Всего заказов</p>
-                    <p class="text-3xl font-bold mt-2" x-text="stats.total_orders || 0"></p>
+    {# ---------- Метрики ---------- #}
+    <section class="mb-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <template x-for="s in stats" :key="s.label">
+            <div class="stat">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="stat-label" x-text="s.label"></div>
+                    <div class="stat-icon hidden shrink-0 sm:flex" :class="s.iconClass"><i class="fa-solid" :class="s.icon"></i></div>
                 </div>
-                <div class="w-12 h-12 bg-blue-500/20 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-box text-blue-400 text-xl"></i>
+                <div class="stat-value !text-2xl sm:!text-3xl">
+                    <span x-show="data" x-text="s.value ?? 0"></span>
+                    <span x-show="!data" class="skeleton inline-block h-8 w-14 align-middle"></span>
                 </div>
+                <div class="mt-1 text-xs font-semibold text-ink-3" x-text="s.hint"></div>
+            </div>
+        </template>
+    </section>
+
+    {# ---------- Заказы по дням ---------- #}
+    <section class="card mb-4">
+        <div class="card-header">
+            <div class="min-w-0">
+                <h2 class="card-title">Новые заказы за 30 дней</h2>
+                <p class="text-xs text-ink-3" x-text="data ? `Всего ${daysTotal} ${plural(daysTotal, 'заказ', 'заказа', 'заказов')}, в среднем ${daysAvg} в день` : 'Загружаем…'"></p>
             </div>
         </div>
-
-        <div class="glass-effect rounded-2xl p-6 card-hover">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-400 text-sm font-medium">Завершено</p>
-                    <p class="text-3xl font-bold mt-2" x-text="stats.completed_orders || 0"></p>
-                </div>
-                <div class="w-12 h-12 bg-green-500/20 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-check-circle text-green-400 text-xl"></i>
-                </div>
-            </div>
-        </div>
-
-        <div class="glass-effect rounded-2xl p-6 card-hover">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-400 text-sm font-medium">Уникальных участников</p>
-                    <p class="text-3xl font-bold mt-2" x-text="stats.unique_participants || 0"></p>
-                </div>
-                <div class="w-12 h-12 bg-purple-500/20 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-users text-purple-400 text-xl"></i>
-                </div>
-            </div>
-        </div>
-
-        <div class="glass-effect rounded-2xl p-6 card-hover">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-400 text-sm font-medium">Неплательщиков</p>
-                    <p class="text-3xl font-bold mt-2" x-text="stats.payment_stats?.unpaid || 0"></p>
-                </div>
-                <div class="w-12 h-12 bg-red-500/20 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-exclamation-triangle text-red-400 text-xl"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Reports Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <!-- Status Distribution -->
-        <div class="glass-effect rounded-2xl p-6">
-            <h3 class="text-lg font-semibold mb-4">Распределение по статусам</h3>
-            <div class="space-y-4">
-                <template x-for="status in statusStats" :key="status.name">
-                    <div class="flex items-center justify-between">
-                        <span class="text-gray-300" x-text="status.name"></span>
-                        <div class="flex items-center space-x-4">
-                            <div class="w-32 bg-white/10 rounded-full h-2">
-                                <div class="bg-blue-500 h-2 rounded-full" :style="`width: ${status.percentage}%`"></div>
-                            </div>
-                            <span class="text-gray-400 text-sm w-8" x-text="status.count"></span>
-                        </div>
+        <div class="card-pad">
+            <div class="mb-3 flex min-h-[44px] items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2">
+                <template x-if="selDay">
+                    <div class="flex w-full items-center justify-between gap-2">
+                        <span class="text-sm font-bold text-ink-2" x-text="dayLabel(selDay.date, true)"></span>
+                        <span class="text-sm font-extrabold tabular text-ink" x-text="`${selDay.count} ${plural(selDay.count, 'заказ', 'заказа', 'заказов')}`"></span>
                     </div>
                 </template>
-                <div x-show="statusStats.length === 0" class="text-center py-4 text-gray-500">
-                    <i class="fas fa-chart-pie text-2xl mb-2"></i>
-                    <p>Нет данных для отображения</p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Country Distribution -->
-        <div class="glass-effect rounded-2xl p-6">
-            <h3 class="text-lg font-semibold mb-4">Распределение по странам</h3>
-            <div class="space-y-4">
-                <template x-for="country in countryStats" :key="country.name">
-                    <div class="flex items-center justify-between">
-                        <span class="text-gray-300" x-text="country.name"></span>
-                        <div class="flex items-center space-x-4">
-                            <div class="w-32 bg-white/10 rounded-full h-2">
-                                <div class="bg-green-500 h-2 rounded-full" :style="`width: ${country.percentage}%`"></div>
-                            </div>
-                            <span class="text-gray-400 text-sm w-8" x-text="country.count"></span>
-                        </div>
+                <template x-if="!selDay">
+                    <div class="flex w-full items-center justify-between gap-2">
+                        <span class="text-sm font-bold text-ink-2">Больше всего</span>
+                        <span class="text-sm font-extrabold tabular text-ink" x-text="peak ? `${dayLabel(peak.date, true)} — ${peak.count}` : '—'"></span>
                     </div>
                 </template>
-                <div x-show="countryStats.length === 0" class="text-center py-4 text-gray-500">
-                    <i class="fas fa-globe text-2xl mb-2"></i>
-                    <p>Нет данных для отображения</p>
+            </div>
+            <template x-if="!data"><div class="skeleton h-40"></div></template>
+            <div x-show="data" class="relative">
+                <div class="flex h-40 items-end gap-[2px] border-b border-line sm:gap-1" role="list" aria-label="Заказы по дням">
+                    <template x-for="d in days" :key="d.date">
+                        <button type="button" class="group flex h-full min-w-0 flex-1 items-end" role="listitem"
+                                :aria-label="`${dayLabel(d.date, true)}: ${d.count}`"
+                                @click="selDay = (selDay && selDay.date === d.date) ? null : d">
+                            <span class="block w-full rounded-t-[4px] transition-all duration-500"
+                                  :class="selDay && selDay.date === d.date ? 'bg-blush' : (d.count ? 'bg-gradient-to-t from-ocean-500 to-aqua group-hover:from-ocean-600' : 'bg-surface-3')"
+                                  :style="`height: ${d.count ? Math.max(6, Math.round(d.count / daysMax * 100)) : 3}%`"></span>
+                        </button>
+                    </template>
+                </div>
+                <div class="mt-1.5 flex justify-between text-[11px] font-bold text-ink-3 tabular">
+                    <span x-text="days.length ? dayLabel(days[0].date) : ''"></span>
+                    <span x-text="days.length ? dayLabel(days[15].date) : ''"></span>
+                    <span>сегодня</span>
                 </div>
             </div>
+            <p class="hint">Нажмите на столбик, чтобы увидеть число заказов за день.</p>
+        </div>
+    </section>
+
+    <div class="grid gap-4 xl:grid-cols-5">
+        {# ---------- Статусы ---------- #}
+        <section class="card min-w-0 xl:col-span-3">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Распределение по статусам</h2>
+                    <p class="text-xs text-ink-3">В порядке пути заказа</p>
+                </div>
+            </div>
+            <div class="card-pad space-y-1">
+                <template x-if="!data"><div class="space-y-3"><template x-for="i in 7"><div class="skeleton h-8"></div></template></div></template>
+                <template x-for="(row, i) in statusRows" :key="row.status">
+                    <a {% if can("orders.view") %}:href="'/admin/orders?status=' + encodeURIComponent(row.status)"{% endif %}
+                       class="flex min-h-[44px] items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-2">
+                        <span class="w-6 shrink-0 text-center text-base" x-text="statusInfo(row.status).emoji || '•'"></span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="truncate text-[13px] font-bold text-ink-2" x-text="statusInfo(row.status).short"></span>
+                                <span class="shrink-0 text-sm font-extrabold tabular text-ink">
+                                    <span x-text="row.count"></span>
+                                    <span class="ml-1 text-xs font-bold text-ink-3" x-text="pct(row.count, data.total_orders) + '%'"></span>
+                                </span>
+                            </div>
+                            <div class="mt-1 h-2 overflow-hidden rounded-full bg-surface-3">
+                                <div class="h-full rounded-full transition-all duration-700"
+                                     :class="row.final ? 'bg-mint' : (row.unknown ? 'bg-ink-3' : 'bg-gradient-to-r from-aqua to-ocean-500')"
+                                     :style="`width: ${row.count ? Math.max(3, Math.round(row.count / statusMax * 100)) : 0}%`"></div>
+                            </div>
+                        </div>
+                    </a>
+                </template>
+            </div>
+        </section>
+
+        <div class="min-w-0 space-y-4 xl:col-span-2">
+            {# ---------- Оплаты ---------- #}
+            <section class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Оплаты участников</h2>
+                    {% if can("participants.view") %}
+                    <a href="/admin/participants?paid=false" class="btn-ghost btn-sm min-h-[44px]">Должники<i class="fa-solid fa-arrow-right text-xs"></i></a>
+                    {% endif %}
+                </div>
+                <div class="card-pad">
+                    <div class="flex items-end justify-between gap-3">
+                        <div>
+                            <div class="text-3xl font-extrabold tabular" x-text="data ? paidPercent + '%' : '—'"></div>
+                            <div class="text-xs font-semibold text-ink-3">оплатили</div>
+                        </div>
+                        <div class="text-right text-xs font-semibold text-ink-3" x-text="data ? `${data.payment_stats.total} ${plural(data.payment_stats.total, 'участие', 'участия', 'участий')} в заказах` : ''"></div>
+                    </div>
+                    <div class="progress mt-3 !h-3"><span :style="`width: ${paidPercent}%`"></span></div>
+                    <div class="mt-4 grid grid-cols-2 gap-2">
+                        <div class="rounded-xl bg-mint-soft px-3 py-2.5">
+                            <div class="text-xl font-extrabold tabular text-mint-ink" x-text="data?.payment_stats.paid ?? '—'"></div>
+                            <div class="text-xs font-bold text-mint-ink">оплачено</div>
+                        </div>
+                        <div class="rounded-xl bg-blush-soft px-3 py-2.5">
+                            <div class="text-xl font-extrabold tabular text-blush-ink" x-text="data?.payment_stats.unpaid ?? '—'"></div>
+                            <div class="text-xs font-bold text-blush-ink">ждут оплаты</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {# ---------- Страны ---------- #}
+            <section class="card">
+                <div class="card-header"><h2 class="card-title">По странам</h2></div>
+                <div class="card-pad">
+                    <template x-if="!data"><div class="skeleton h-16"></div></template>
+                    <template x-if="data && countryRows.length">
+                        <div>
+                            <div class="flex h-3 overflow-hidden rounded-full bg-surface-3">
+                                <template x-for="(c, i) in countryRows" :key="c.code">
+                                    <span class="h-full" :class="countryTone(c.code, i)" :style="`width: ${pct(c.count, data.total_orders)}%`"></span>
+                                </template>
+                            </div>
+                            <div class="mt-3 space-y-2">
+                                <template x-for="(c, i) in countryRows" :key="c.code">
+                                    <div class="flex items-center gap-3">
+                                        <span class="country-tag" :data-c="c.code" x-text="c.code"></span>
+                                        <span class="min-w-0 flex-1 truncate text-sm font-bold text-ink" x-text="countryName(c.code)"></span>
+                                        <span class="text-sm font-extrabold tabular text-ink" x-text="c.count"></span>
+                                        <span class="w-11 text-right text-xs font-bold tabular text-ink-3" x-text="pct(c.count, data.total_orders) + '%'"></span>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                    <p class="text-sm text-ink-3" x-show="data && !countryRows.length">Пока нет заказов</p>
+                </div>
+            </section>
         </div>
     </div>
 
-    <!-- Payment Stats -->
-    <div class="glass-effect rounded-2xl p-6">
-        <h3 class="text-lg font-semibold mb-4">Статистика платежей</h3>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div class="text-center">
-                <div class="text-3xl font-bold text-blue-400" x-text="stats.payment_stats?.total || 0"></div>
-                <div class="text-gray-400 text-sm mt-2">Всего участников</div>
+    {# ---------- Выгрузки ---------- #}
+    {% if can("reports.export") %}
+    <section class="mt-6">
+        <h2 class="section-title mb-3">Выгрузка в Excel</h2>
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div class="card card-pad flex flex-col sm:col-span-2 xl:col-span-1">
+                <div class="flex items-start gap-3">
+                    <span class="stat-icon shrink-0 bg-primary-soft text-primary"><i class="fa-solid fa-box"></i></span>
+                    <div class="min-w-0">
+                        <h3 class="card-title">Заказы</h3>
+                        <p class="text-xs text-ink-3">С числом участников и оплат</p>
+                    </div>
+                </div>
+                <div class="mt-3 grid grid-cols-2 gap-2">
+                    <select class="select min-h-[44px]" x-model="exp.status" aria-label="Статус">
+                        <option value="">Все статусы</option>
+                        <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="statusInfo(s).short"></option></template>
+                    </select>
+                    <select class="select min-h-[44px]" x-model="exp.country" aria-label="Страна">
+                        <option value="">Все страны</option>
+                        <template x-for="c in exportCountries" :key="c"><option :value="c" x-text="countryName(c)"></option></template>
+                    </select>
+                </div>
+                <button class="btn-primary mt-3 min-h-[44px] w-full" :disabled="busy === 'orders'" @click="exportReport('orders')">
+                    <i class="fa-solid" :class="busy === 'orders' ? 'fa-spinner fa-spin' : 'fa-file-arrow-down'"></i>Скачать
+                </button>
             </div>
-            <div class="text-center">
-                <div class="text-3xl font-bold text-green-400" x-text="stats.payment_stats?.paid || 0"></div>
-                <div class="text-gray-400 text-sm mt-2">Оплатили</div>
-            </div>
-            <div class="text-center">
-                <div class="text-3xl font-bold text-red-400" x-text="stats.payment_stats?.unpaid || 0"></div>
-                <div class="text-gray-400 text-sm mt-2">Не оплатили</div>
-            </div>
+            <template x-for="e in exports" :key="e.type">
+                <div class="card card-pad flex flex-col">
+                    <div class="mb-4 flex items-start gap-3">
+                        <span class="stat-icon shrink-0" :class="e.iconClass"><i class="fa-solid" :class="e.icon"></i></span>
+                        <div class="min-w-0">
+                            <h3 class="card-title" x-text="e.title"></h3>
+                            <p class="text-xs text-ink-3" x-text="e.desc"></p>
+                        </div>
+                    </div>
+                    <button class="btn-secondary mt-auto min-h-[44px] w-full" :disabled="busy === e.type" @click="exportReport(e.type)">
+                        <i class="fa-solid" :class="busy === e.type ? 'fa-spinner fa-spin' : 'fa-file-arrow-down'"></i>Скачать
+                    </button>
+                </div>
+            </template>
         </div>
-    </div>
-
-    <!-- Export Section -->
-    <div class="glass-effect rounded-2xl p-6">
-        <h3 class="text-lg font-semibold mb-4">Экспорт отчетов</h3>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <button @click="exportReport('orders')" class="p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all duration-200 text-left group">
-                <i class="fas fa-file-excel text-green-400 text-2xl mb-3 group-hover:scale-110 transition-transform duration-200"></i>
-                <h4 class="font-semibold mb-2">Экспорт заказов (XLSX)</h4>
-                <p class="text-gray-400 text-sm">Все заказы в формате Excel</p>
-            </button>
-
-            <button @click="exportReport('participants')" class="p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all duration-200 text-left group">
-                <i class="fas fa-file-excel text-blue-400 text-2xl mb-3 group-hover:scale-110 transition-transform duration-200"></i>
-                <h4 class="font-semibold mb-2">Экспорт участников (XLSX)</h4>
-                <p class="text-gray-400 text-sm">Список участников в Excel</p>
-            </button>
-
-            <button @click="exportReport('full')" class="p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all duration-200 text-left group">
-                <i class="fas fa-file-excel text-purple-400 text-2xl mb-3 group-hover:scale-110 transition-transform duration-200"></i>
-                <h4 class="font-semibold mb-2">Полный отчет (XLSX)</h4>
-                <p class="text-gray-400 text-sm">Заказы и участники с листами</p>
-            </button>
-        </div>
-    </div>
+    </section>
+    {% endif %}
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>
-document.addEventListener('alpine:init', () => {
-    Alpine.data('reports', () => ({
-        stats: {},
-        statusStats: [],
-        countryStats: [],
-        loading: true,
-        
-        async init() {
-            await this.loadReportsData();
-            this.loading = false;
+function reportsPage() {
+    const pad = (n) => String(n).padStart(2, "0");
+    const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
+    return {
+        data: null, loading: false, selDay: null, busy: "",
+        exp: { status: "", country: "" },
+        exports: [
+            { type: "participants", title: "Участники", desc: "Все участники заказов и оплаты", icon: "fa-user-group", iconClass: "bg-aqua-soft text-aqua-ink" },
+            { type: "unpaid", title: "Должники", desc: "Только неоплаченные участия", icon: "fa-hourglass-half", iconClass: "bg-blush-soft text-blush-ink" },
+            { type: "full", title: "Полный отчёт", desc: "Заказы и участники на двух листах", icon: "fa-file-excel", iconClass: "bg-mint-soft text-mint-ink" },
+        ],
+
+        async load() {
+            this.loading = true;
+            try { this.data = await api("/admin/api/reports/analytics"); this.selDay = null; }
+            catch (e) { toastError(e); }
+            finally { this.loading = false; }
         },
-        
-        async loadReportsData() {
-            try {
-                // Загрузка аналитики
-                const analyticsResponse = await fetch('/admin/api/reports/analytics');
-                if (!analyticsResponse.ok) {
-                    throw new Error('Failed to load analytics');
-                }
-                const analyticsData = await analyticsResponse.json();
-                this.stats = analyticsData;
-                
-                // Преобразование данных для графиков
-                this.statusStats = Object.entries(analyticsData.status_stats || {}).map(([name, count]) => ({
-                    name,
-                    count,
-                    percentage: analyticsData.total_orders > 0 ? (count / analyticsData.total_orders * 100).toFixed(1) : 0
-                }));
-                
-                this.countryStats = Object.entries(analyticsData.country_stats || {}).map(([name, count]) => ({
-                    name: name === 'CN' ? 'Китай' : name === 'KR' ? 'Корея' : name,
-                    count,
-                    percentage: analyticsData.total_orders > 0 ? (count / analyticsData.total_orders * 100).toFixed(1) : 0
-                }));
-                
-            } catch (error) {
-                console.error('Error loading reports data:', error);
-                alert('Ошибка загрузки данных отчетов');
+
+        get stats() {
+            const d = this.data || {};
+            return [
+                { label: "Всего заказов", value: d.total_orders, hint: "за всё время", icon: "fa-boxes-stacked", iconClass: "bg-primary-soft text-primary" },
+                { label: "В работе", value: d.active_orders, hint: "ещё не получены", icon: "fa-truck-fast", iconClass: "bg-aqua-soft text-aqua-ink" },
+                { label: "Получены", value: d.completed_orders, hint: "доставлены заказчику", icon: "fa-circle-check", iconClass: "bg-mint-soft text-mint-ink" },
+                { label: "За 7 дней", value: d.orders_last_7_days, hint: "новых заказов", icon: "fa-bolt", iconClass: "bg-star-soft text-star-ink" },
+                { label: "Участники", value: d.unique_participants, hint: "уникальных @username", icon: "fa-user-group", iconClass: "bg-primary-soft text-primary" },
+                { label: "Ждут оплаты", value: d.payment_stats?.unpaid, hint: "неоплаченных участий", icon: "fa-hourglass-half", iconClass: "bg-blush-soft text-blush-ink" },
+                { label: "Подписки", value: d.total_subscriptions, hint: "на статусы заказов", icon: "fa-bell", iconClass: "bg-star-soft text-star-ink" },
+                { label: "Клиенты", value: d.total_clients, hint: "заполнили адрес в боте", icon: "fa-heart", iconClass: "bg-blush-soft text-blush-ink" },
+            ];
+        },
+
+        pct(n, total) { return total ? Math.round((n / total) * 1000) / 10 : 0; },
+
+        // ---------- по дням ----------
+        get days() {
+            const map = {};
+            (this.data?.daily_orders || []).forEach((r) => (map[r.date] = r.count));
+            const out = [];
+            const today = new Date();
+            for (let i = 29; i >= 0; i--) {
+                const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+                const key = isoDay(d);
+                out.push({ date: key, count: map[key] || 0 });
             }
+            return out;
         },
-        
+        get daysMax() { return Math.max(1, ...this.days.map((d) => d.count)); },
+        get daysTotal() { return this.days.reduce((s, d) => s + d.count, 0); },
+        get daysAvg() { return (Math.round((this.daysTotal / 30) * 10) / 10).toString().replace(".", ","); },
+        get peak() {
+            return this.days.reduce((best, d) => (d.count && (!best || d.count >= best.count) ? d : best), null);
+        },
+        dayLabel(iso, long) {
+            const [y, m, d] = iso.split("-").map(Number);
+            return long ? `${d} ${MONTHS[m - 1]}` : `${pad(d)}.${pad(m)}`;
+        },
+
+        // ---------- статусы ----------
+        get statusRows() {
+            if (!this.data) return [];
+            const st = this.data.status_stats || {};
+            const last = SB.statuses.length - 1;
+            const rows = SB.statuses.map((s, i) => ({ status: s, count: st[s] || 0, final: i === last }));
+            Object.keys(st).filter((s) => !SB.statuses.includes(s))
+                .forEach((s) => rows.push({ status: s, count: st[s], unknown: true }));
+            return rows;
+        },
+        get statusMax() { return Math.max(1, ...this.statusRows.map((r) => r.count)); },
+
+        // ---------- оплаты и страны ----------
+        get paidPercent() {
+            const p = this.data?.payment_stats;
+            return p && p.total ? Math.round((p.paid / p.total) * 100) : 0;
+        },
+        get countryRows() {
+            return Object.entries(this.data?.country_stats || {}).map(([code, count]) => ({ code, count }));
+        },
+        get exportCountries() {
+            const list = this.countryRows.map((c) => c.code).filter((c) => /^[A-Z]{2,3}$/.test(c));
+            return list.length ? list : ["KR", "CN"];
+        },
+        countryTone(code, i) {
+            return ({ KR: "bg-blush", CN: "bg-star", JP: "bg-aqua" })[code] || ["bg-ocean-500", "bg-mint", "bg-ink-3"][i % 3];
+        },
+
+        // ---------- выгрузки ----------
         async exportReport(type) {
-            try {
-                const response = await fetch(`/admin/api/reports/export/${type}`);
-                if (!response.ok) {
-                    throw new Error('Export failed');
-                }
-                
-                // Создаем и скачиваем XLSX файл
-                const blob = await response.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                
-                // Получаем имя файла из заголовков ответа
-                const contentDisposition = response.headers.get('Content-Disposition');
-                let filename = `${type}_report.xlsx`;
-                if (contentDisposition) {
-                    const filenameMatch = contentDisposition.match(/filename="(.+)"/);
-                    if (filenameMatch) {
-                        filename = filenameMatch[1];
-                    }
-                }
-                
-                a.download = filename;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                window.URL.revokeObjectURL(url);
-                
-            } catch (error) {
-                console.error('Error exporting report:', error);
-                alert('Ошибка при экспорте данных');
+            const p = new URLSearchParams();
+            if (type === "orders") {
+                if (this.exp.status) p.set("status", this.exp.status);
+                if (this.exp.country) p.set("country", this.exp.country);
             }
-        }
-    }));
-});
+            this.busy = type;
+            try {
+                await download(`/admin/api/reports/export/${type}` + (p.toString() ? "?" + p : ""), `${type}.xlsx`);
+                toast("Файл скачан");
+            } catch (e) { toastError(e); }
+            finally { this.busy = ""; }
+        },
+    };
+}
 </script>
 {% endblock %}

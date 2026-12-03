@@ -17,10 +17,23 @@ PUBLIC_URL = os.getenv("PUBLIC_URL", "")
 PORT = int(os.getenv("PORT", "8080"))
 
 # Web Admin Configuration
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
-ADMIN_DEFAULT_PASSWORD = os.getenv("ADMIN_DEFAULT_PASSWORD", "admin123")
-SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-production")
+# Пароль для первого супер-админа. Используется только если в базе ещё нет ни одного администратора.
+ADMIN_DEFAULT_PASSWORD = os.getenv("ADMIN_DEFAULT_PASSWORD") or None
+
+# Ключ подписи сессий админки. Обязательно задайте SECRET_KEY в окружении (Coolify).
+# Если он не задан — генерируется случайный: это безопасно, но после каждого
+# перезапуска все администраторы будут разлогинены.
+_INSECURE_KEYS = {"", "your-secret-key-change-in-production", "temp-secret-key"}
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+SECRET_KEY_IS_EPHEMERAL = SECRET_KEY in _INSECURE_KEYS
+if SECRET_KEY_IS_EPHEMERAL:
+    import logging as _logging
+    import secrets as _secrets
+    SECRET_KEY = _secrets.token_urlsafe(48)
+    _logging.getLogger(__name__).warning(
+        "SECRET_KEY не задан или небезопасен — сгенерирован временный ключ. "
+        "Задайте SECRET_KEY в переменных окружения, чтобы сессии переживали перезапуск."
+    )
 
 # Status Configuration
 STATUSES = [

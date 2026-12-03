@@ -5,6 +5,21 @@ from app.database import db
 
 logger = logging.getLogger(__name__)
 
+def _role_row(row) -> Optional[dict]:
+    """asyncpg отдаёт JSONB строкой — приводим permissions к списку."""
+    if not row:
+        return None
+    data = dict(row)
+    perms = data.get("permissions")
+    if isinstance(perms, str):
+        try:
+            perms = json.loads(perms)
+        except (TypeError, ValueError):
+            perms = []
+    data["permissions"] = perms if isinstance(perms, list) else []
+    return data
+
+
 class RoleService:
     
     # Стандартные разрешения
@@ -117,11 +132,7 @@ class RoleService:
                     await conn.execute('''
                         INSERT INTO roles (name, description, permissions, is_default)
                         VALUES ($1, $2, $3, $4)
-                        ON CONFLICT (name) DO UPDATE SET
-                            description = EXCLUDED.description,
-                            permissions = EXCLUDED.permissions,
-                            is_default = EXCLUDED.is_default,
-                            updated_at = NOW()
+                        ON CONFLICT (name) DO NOTHING
                     ''', role_data["name"], role_data["description"], 
                        permissions_json, role_data["is_default"])
                 
@@ -135,8 +146,8 @@ class RoleService:
         """Получить все роли"""
         try:
             async with db.pool.acquire() as conn:
-                rows = await conn.fetch("SELECT * FROM roles ORDER BY name")
-                return [dict(row) for row in rows]
+                rows = await conn.fetch("SELECT * FROM roles ORDER BY id")
+                return [_role_row(row) for row in rows]
         except Exception as e:
             logger.error(f"Error getting all roles: {e}")
             return []
@@ -147,7 +158,7 @@ class RoleService:
         try:
             async with db.pool.acquire() as conn:
                 row = await conn.fetchrow("SELECT * FROM roles WHERE id = $1", role_id)
-                return dict(row) if row else None
+                return _role_row(row)
         except Exception as e:
             logger.error(f"Error getting role {role_id}: {e}")
             return None
@@ -158,7 +169,7 @@ class RoleService:
         try:
             async with db.pool.acquire() as conn:
                 row = await conn.fetchrow("SELECT * FROM roles WHERE name = $1", name)
-                return dict(row) if row else None
+                return _role_row(row)
         except Exception as e:
             logger.error(f"Error getting role {name}: {e}")
             return None
@@ -173,8 +184,8 @@ class RoleService:
                     INSERT INTO roles (name, description, permissions, is_default)
                     VALUES ($1, $2, $3, $4)
                     RETURNING *
-                ''', name, description, permissions, is_default)
-                return dict(row) if row else None
+                ''', name, description, json.dumps(RoleService.clean_permissions(permissions)), is_default)
+                return _role_row(row)
         except Exception as e:
             logger.error(f"Error creating role {name}: {e}")
             return None
@@ -187,29 +198,29 @@ class RoleService:
                 # Собираем поля для обновления
                 update_fields = []
                 update_values = []
-                
+
+                def add(column, value):
+                    update_values.append(value)
+                    update_fields.append(f"{column} = ${len(update_values)}")
+
                 if name is not None:
-                    update_fields.append("name = $%d")
-                    update_values.append(name)
+                    add("name", name)
                 if description is not None:
-                    update_fields.append("description = $%d")
-                    update_values.append(description)
+                    add("description", description)
                 if permissions is not None:
-                    update_fields.append("permissions = $%d")
-                    update_values.append(permissions)
+                    add("permissions", json.dumps(RoleService.clean_permissions(permissions)))
                 if is_default is not None:
-                    update_fields.append("is_default = $%d")
-                    update_values.append(is_default)
-                
+                    add("is_default", is_default)
+
                 if not update_fields:
                     return await RoleService.get_role_by_id(role_id)
-                
+
                 update_fields.append("updated_at = NOW()")
                 update_values.append(role_id)
-                
+
                 query = f"UPDATE roles SET {', '.join(update_fields)} WHERE id = ${len(update_values)} RETURNING *"
                 row = await conn.fetchrow(query, *update_values)
-                return dict(row) if row else None
+                return _role_row(row)
                 
         except Exception as e:
             logger.error(f"Error updating role {role_id}: {e}")
@@ -242,8 +253,8 @@ class RoleService:
         """Получить роль по умолчанию"""
         try:
             async with db.pool.acquire() as conn:
-                row = await conn.fetchrow("SELECT * FROM roles WHERE is_default = TRUE")
-                return dict(row) if row else None
+                row = await conn.fetchrow("SELECT * FROM roles WHERE is_default = TRUE ORDER BY id LIMIT 1")
+                return _role_row(row)
         except Exception as e:
             logger.error(f"Error getting default role: {e}")
             return None
@@ -254,9 +265,24 @@ class RoleService:
         return [{"id": perm[0], "name": perm[1], "category": perm[2]} for perm in RoleService.PERMISSIONS]
     
     @staticmethod
+    def clean_permissions(permissions) -> List[str]:
+        """Оставить только известные разрешения, без дублей."""
+        known = {p[0] for p in RoleService.PERMISSIONS}
+        result = []
+        for perm in permissions or []:
+            if perm in known and perm not in result:
+                result.append(perm)
+        return result
+
+    @staticmethod
     def check_permission(user_permissions: List[str], required_permission: str) -> bool:
         """Проверить наличие разрешения у пользователя"""
-        return required_permission in user_permissions
+        if isinstance(user_permissions, str):
+            try:
+                user_permissions = json.loads(user_permissions)
+            except (TypeError, ValueError):
+                return False
+        return required_permission in (user_permissions or [])
     
     @staticmethod
     async def get_user_permissions(role_id: int) -> List[str]:

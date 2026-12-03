@@ -138,102 +138,131 @@ class OrderService:
             return []
 
     @staticmethod
-    async def update_order(order_id: str, update_data: dict) -> bool:
-        """Обновление данных заказа с отправкой уведомлений"""
+    async def update_order(order_id: str, update_data: dict, notify: bool = True) -> bool:
+        """Обновление заказа (в т.ч. переименование order_id).
+
+        Уведомления подписчикам отправляются в фоне и только после коммита.
+        """
         try:
             old_order = await OrderService.get_order(order_id)
             if not old_order:
                 return False
-            # Поддержка переименования order_id: если в update_data есть ключ 'order_id'
+            update_data = dict(update_data)
+            target_id = order_id
+
             async with db.pool.acquire() as conn:
                 async with conn.transaction():
-                    target_id = order_id
-
-                    # Обработка изменения идентификатора заказа
-                    if 'order_id' in update_data and update_data['order_id'] and update_data['order_id'] != order_id:
-                        new_id = update_data.pop('order_id')
-
-                        # Проверяем, не существует ли уже заказ с новым ID
-                        existing = await conn.fetchval("SELECT 1 FROM orders WHERE order_id = $1", new_id)
-                        if existing:
+                    new_id = update_data.pop('order_id', None)
+                    if new_id and new_id != order_id:
+                        exists = await conn.fetchval("SELECT 1 FROM orders WHERE order_id = $1", new_id)
+                        if exists:
                             logger.error(f"Cannot rename order {order_id} to {new_id}: target exists")
                             return False
-
-                        # Обновляем связанные таблицы
+                        # group_orders ссылается на orders(order_id) без ON UPDATE CASCADE,
+                        # поэтому снимаем связи с группами и восстанавливаем их уже с новым ID.
+                        group_ids = [r['group_id'] for r in await conn.fetch(
+                            "DELETE FROM group_orders WHERE order_id = $1 RETURNING group_id", order_id)]
+                        await conn.execute("UPDATE orders SET order_id = $1, updated_at = NOW() WHERE order_id = $2", new_id, order_id)
                         await conn.execute("UPDATE participants SET order_id = $1 WHERE order_id = $2", new_id, order_id)
                         await conn.execute("UPDATE subscriptions SET order_id = $1 WHERE order_id = $2", new_id, order_id)
-
-                        # Переименовываем сам заказ
-                        await conn.execute("UPDATE orders SET order_id = $1, updated_at = NOW() WHERE order_id = $2", new_id, order_id)
+                        for gid in group_ids:
+                            await conn.execute(
+                                "INSERT INTO group_orders (group_id, order_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                                gid, new_id)
                         target_id = new_id
 
-                    # Обновление остальных полей (client_name, country, note, status)
-                    set_parts = []
-                    values = []
-                    i = 1
-                    for key, value in update_data.items():
-                        if key in ["client_name", "country", "note", "status"]:
-                            set_parts.append(f"{key} = ${i}")
-                            values.append(value)
-                            i += 1
-
+                    set_parts, values = [], []
+                    for key in ("client_name", "country", "note", "status"):
+                        if key in update_data:
+                            values.append(update_data[key])
+                            set_parts.append(f"{key} = ${len(values)}")
                     if set_parts:
                         values.append(target_id)
-                        query = f"UPDATE orders SET {', '.join(set_parts)}, updated_at = NOW() WHERE order_id = ${i}"
-                        result = await conn.execute(query, *values)
-                    else:
-                        result = 'UPDATE 0'
+                        await conn.execute(
+                            f"UPDATE orders SET {', '.join(set_parts)}, updated_at = NOW() WHERE order_id = ${len(values)}",
+                            *values)
 
-                    # Отправляем уведомления если статус изменился
-                    if 'status' in update_data and update_data['status'] != old_order.status:
-                        await OrderService._send_status_notifications(target_id, update_data['status'])
+            new_status = update_data.get('status')
+            if notify and new_status and new_status != old_order.status:
+                from app.services.notify import notify_status_changed, run_in_background
+                run_in_background(notify_status_changed([target_id], new_status))
+            return True
 
-                    return "UPDATE 1" in result or True
-                
         except Exception as e:
             logger.error(f"Error updating order {order_id}: {e}")
             return False
 
     @staticmethod
-    async def _send_status_notifications(order_id: str, new_status: str):
-        """Отправка уведомлений о смене статуса подписанным пользователям"""
-        try:
-            from app.services.user_service import SubscriptionService
-            
-            # Получаем подписанных пользователей
-            subscriptions = await SubscriptionService.get_subscriptions_by_order(order_id)
-            if not subscriptions:
-                return
-            
-            # Получаем информацию о заказе
-            order = await OrderService.get_order(order_id)
-            if not order:
-                return
-            
-            # Формируем сообщение
-            message = f"🔄 <b>Обновление статуса заказа</b>\n\n"
-            message += f"📦 <b>Заказ:</b> {order.order_id}\n"
-            message += f"👤 <b>Клиент:</b> {order.client_name}\n"
-            message += f"🌍 <b>Страна:</b> {order.country}\n"
-            message += f"🔄 <b>Новый статус:</b> {new_status}\n"
-            message += f"\n💡 <i>Следите за обновлениями!</i>"
-            
-            # Отправляем уведомления
-            from app.webhook import application
-            if application and application.bot:
-                for subscription in subscriptions:
-                    try:
-                        await application.bot.send_message(
-                            chat_id=subscription.user_id,
-                            text=message,
-                            parse_mode='HTML'
-                        )
-                        logger.info(f"Sent status notification to {subscription.user_id} for order {order_id}")
-                    except Exception as e:
-                        logger.error(f"Error sending notification to {subscription.user_id}: {e}")
-                    
-        except Exception as e:
-            logger.error(f"Error sending status notifications for order {order_id}: {e}")
+    async def search_orders(status: Optional[str] = None, country: Optional[str] = None,
+                            note: Optional[str] = None, search: Optional[str] = None,
+                            group_id: Optional[int] = None, limit: int = 50, offset: int = 0):
+        """Фильтрация и пагинация заказов на стороне БД. Возвращает (orders, total)."""
+        where, params = [], []
+
+        def add(cond, value):
+            params.append(value)
+            where.append(cond.replace("$?", f"${len(params)}"))
+
+        if status:
+            add("o.status = $?", status)
+        if country:
+            add("o.country = $?", country.upper())
+        if note:
+            add("o.note ILIKE $?", f"%{note}%")
+        if search:
+            add("(o.order_id ILIKE $? OR o.client_name ILIKE $? OR o.note ILIKE $?)", f"%{search.strip()}%")
+        if group_id:
+            add("o.order_id IN (SELECT order_id FROM group_orders WHERE group_id = $?)", group_id)
+        where_sql = ("WHERE " + " AND ".join(where)) if where else ""
+
+        async with db.pool.acquire() as conn:
+            total = await conn.fetchval(f"SELECT COUNT(*) FROM orders o {where_sql}", *params)
+            rows = await conn.fetch(
+                f"""SELECT o.order_id, o.client_name, o.phone, o.origin, o.status, o.note, o.country,
+                           o.created_at, o.updated_at
+                    FROM orders o {where_sql}
+                    ORDER BY o.updated_at DESC NULLS LAST
+                    LIMIT ${len(params) + 1} OFFSET ${len(params) + 2}""",
+                *params, limit, offset)
+        return [Order(**dict(r)) for r in rows], total
+
+    @staticmethod
+    async def get_analytics() -> Dict[str, Any]:
+        """Агрегаты для отчётов и дашборда — несколькими запросами вместо N+1."""
+        from app.config import STATUSES
+        final_status = STATUSES[-1] if STATUSES else None
+        async with db.pool.acquire() as conn:
+            total = await conn.fetchval("SELECT COUNT(*) FROM orders") or 0
+            status_rows = await conn.fetch("SELECT status, COUNT(*) AS c FROM orders GROUP BY status ORDER BY c DESC")
+            country_rows = await conn.fetch("SELECT COALESCE(country, '—') AS country, COUNT(*) AS c FROM orders GROUP BY 1 ORDER BY c DESC")
+            pay = await conn.fetchrow(
+                "SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE paid) AS paid, "
+                "COUNT(DISTINCT username) AS uniq FROM participants")
+            subs = await conn.fetchval("SELECT COUNT(*) FROM subscriptions") or 0
+            clients = await conn.fetchval("SELECT COUNT(*) FROM addresses") or 0
+            week = await conn.fetchval("SELECT COUNT(*) FROM orders WHERE created_at > NOW() - INTERVAL '7 days'") or 0
+            daily = await conn.fetch(
+                "SELECT date_trunc('day', created_at)::date AS d, COUNT(*) AS c FROM orders "
+                "WHERE created_at > NOW() - INTERVAL '30 days' GROUP BY 1 ORDER BY 1")
+        status_stats = {r['status']: r['c'] for r in status_rows}
+        completed = status_stats.get(final_status, 0) if final_status else 0
+        return {
+            "total_orders": total,
+            "completed_orders": completed,
+            "active_orders": total - completed,
+            "orders_last_7_days": week,
+            "unique_participants": pay['uniq'] or 0,
+            "total_subscriptions": subs,
+            "total_clients": clients,
+            "status_stats": status_stats,
+            "country_stats": {r['country']: r['c'] for r in country_rows},
+            "payment_stats": {
+                "total": pay['total'] or 0,
+                "paid": pay['paid'] or 0,
+                "unpaid": (pay['total'] or 0) - (pay['paid'] or 0),
+            },
+            "daily_orders": [{"date": r['d'].isoformat(), "count": r['c']} for r in daily],
+        }
 
     @staticmethod
     async def delete_order(order_id: str) -> bool:
@@ -266,33 +295,24 @@ class OrderService:
             return False
             
     @staticmethod
-    async def bulk_update_order_statuses(order_ids: List[str], new_status: str) -> bool:
-        """Массовое обновление статусов заказов с уведомлениями"""
+    async def bulk_update_order_statuses(order_ids: List[str], new_status: str, notify: bool = True) -> int:
+        """Массовая смена статуса. Возвращает число обновлённых заказов; уведомления — в фоне."""
+        if not order_ids:
+            return 0
         try:
             async with db.pool.acquire() as conn:
-                result = await conn.execute(
-                    "UPDATE orders SET status = $1, updated_at = NOW() WHERE order_id = ANY($2)",
-                    new_status, order_ids
-                )
-                success = "UPDATE" in result
-                
-                if success:
-                    # Отправляем уведомления для каждого обновленного заказа
-                    # Запускаем в фоне, чтобы не блокировать ответ
-                    import asyncio
-                    for order_id in order_ids:
-                        # Используем create_task для параллельной отправки или await для последовательной
-                        # Лучше await чтобы не перегружать loop если заказов тысячи, 
-                        # но здесь предполагается разумное количество
-                        try:
-                            await OrderService._send_status_notifications(order_id, new_status)
-                        except Exception as e:
-                            logger.error(f"Error sending notification for {order_id} in bulk update: {e}")
-                            
-                return success
+                rows = await conn.fetch(
+                    "UPDATE orders SET status = $1, updated_at = NOW() "
+                    "WHERE order_id = ANY($2) AND status IS DISTINCT FROM $1 RETURNING order_id",
+                    new_status, list(order_ids))
+            changed = [r['order_id'] for r in rows]
+            if notify and changed:
+                from app.services.notify import notify_status_changed, run_in_background
+                run_in_background(notify_status_changed(changed, new_status))
+            return len(changed)
         except Exception as e:
             logger.error(f"Error bulk updating order statuses: {e}")
-            return False
+            return 0
 
 class ParticipantService:
     

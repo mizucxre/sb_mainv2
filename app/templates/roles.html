@@ -1,421 +1,313 @@
 {% extends "base.html" %}
-
-{% block page_title %}Управление ролями{% endblock %}
-
+{% block page_title %}Роли и доступ{% endblock %}
 {% block content %}
-<div x-data="roles()" class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 class="text-xl sm:text-2xl font-bold">Роли системы</h1>
-        <button @click="createRole()" 
-                class="btn-primary w-full sm:w-auto px-6 py-3 text-sm sm:text-base rounded-full"
-                data-touch-target
-                x-show="hasPermission('roles.create')">
-            <i class="fas fa-plus mr-2"></i>Создать роль
-        </button>
+<div x-data="rolesPage()" x-init="init()">
+
+    {# ---------- Заголовок ---------- #}
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Роли и доступ</h1>
+            <p class="page-subtitle">Роль — это набор прав. Назначьте её администратору, и он увидит только нужные разделы.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            {% if can("admin_users.view") %}
+            <a href="/admin/admin-users" class="btn-secondary flex-1 sm:flex-none"><i class="fa-solid fa-user-shield"></i>Администраторы</a>
+            {% endif %}
+            {% if can("roles.create") %}
+            <button type="button" class="btn-primary flex-1 sm:flex-none" @click="openCreate()"><i class="fa-solid fa-plus"></i>Новая роль</button>
+            {% endif %}
+        </div>
     </div>
 
-    <!-- Loading State -->
-    <div x-show="loading" class="text-center py-12">
-        <i class="fas fa-spinner fa-spin text-blue-400 text-4xl mb-4"></i>
-        <p class="text-gray-400 text-lg">Загрузка ролей...</p>
-    </div>
+    {# ---------- Загрузка ---------- #}
+    <template x-if="loading">
+        <div class="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+            <template x-for="i in 3"><div class="skeleton h-56 rounded-2xl"></div></template>
+        </div>
+    </template>
 
-    <!-- Roles Grid -->
-    <div x-show="!loading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-        <template x-for="role in roles" :key="role.id">
-            <div class="glass-effect rounded-2xl p-4 sm:p-6 card-hover min-h-[120px]">
-                <div class="flex justify-between items-start mb-3 sm:mb-4">
-                    <div class="flex-1 min-w-0">
-                        <h3 class="text-base sm:text-lg font-semibold truncate" x-text="role.name"></h3>
-                        <p class="text-gray-400 text-xs sm:text-sm mt-1 truncate" x-text="role.description"></p>
+    {# ---------- Карточки ролей ---------- #}
+    <div class="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3" x-show="!loading" x-cloak>
+        <template x-for="r in roles" :key="r.id">
+            <article class="card flex flex-col" :class="r.is_super && 'ring-2 ring-star/60'">
+                <div class="card-pad flex-1">
+                    <div class="flex items-start gap-3">
+                        <div class="stat-icon shrink-0" :class="r.is_super ? 'bg-star-soft text-star-ink' : (r.is_default ? 'bg-aqua-soft text-aqua-ink' : 'bg-primary-soft text-primary')">
+                            <i class="fa-solid" :class="r.is_super ? 'fa-crown' : 'fa-key'"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <h2 class="break-words text-base font-extrabold leading-snug" x-text="r.name"></h2>
+                            <div class="mt-1 flex flex-wrap gap-1.5">
+                                <span class="badge badge-warn" x-show="r.is_super"><i class="fa-solid fa-shield-halved"></i>Системная</span>
+                                <span class="badge badge-sea" x-show="r.is_default && !r.is_super">Стандартная</span>
+                            </div>
+                        </div>
                     </div>
-                    <div class="flex space-x-1 sm:space-x-2 ml-2">
-                        <button @click="editRole(role)" 
-                                class="text-blue-400 hover:text-blue-300 p-1 sm:p-2 rounded-full"
-                                data-touch-target
-                                x-show="hasPermission('roles.edit') && !role.is_default">
-                            <i class="fas fa-edit text-sm sm:text-base"></i>
-                        </button>
-                        <button @click="deleteRole(role)" 
-                                class="text-red-400 hover:text-red-300 p-1 sm:p-2 rounded-full"
-                                data-touch-target
-                                x-show="hasPermission('roles.delete') && !role.is_default">
-                            <i class="fas fa-trash text-sm sm:text-base"></i>
-                        </button>
+                    <p class="mt-3 text-sm text-ink-2" x-text="r.description || 'Без описания'"></p>
+
+                    <div class="mt-4 grid grid-cols-2 gap-2">
+                        <div class="rounded-xl bg-surface-2 px-3 py-2.5">
+                            <div class="text-xs font-bold text-ink-3">Администраторов</div>
+                            <div class="text-lg font-extrabold tabular" x-text="r.users_count"></div>
+                        </div>
+                        <div class="rounded-xl bg-surface-2 px-3 py-2.5">
+                            <div class="text-xs font-bold text-ink-3">Права</div>
+                            <div class="text-lg font-extrabold tabular" x-show="!r.is_super">
+                                <span x-text="permCount(r)"></span><span class="text-sm text-ink-3" x-text="' / ' + permissions.length"></span>
+                            </div>
+                            <div class="text-sm font-extrabold leading-7 text-star-ink" x-show="r.is_super">полный доступ</div>
+                        </div>
                     </div>
+
+                    <div class="mt-3 flex flex-wrap gap-1.5" x-show="!r.is_super">
+                        <template x-for="c in roleCategories(r)" :key="c.id">
+                            <span class="badge" :class="c.full ? 'badge-info' : 'badge-neutral'">
+                                <i class="fa-solid text-[10px]" :class="c.icon"></i><span x-text="c.label"></span>
+                                <span class="tabular opacity-70" x-show="!c.full" x-text="`${c.on}/${c.total}`"></span>
+                            </span>
+                        </template>
+                        <span class="text-xs font-bold text-ink-3" x-show="!permCount(r)">Прав пока нет</span>
+                    </div>
+                    <p class="mt-3 text-xs font-semibold text-ink-3" x-show="r.is_super">Видит и может менять всё. Права этой роли не редактируются.</p>
                 </div>
-                
-                <div class="space-y-2 sm:space-y-3">
-                    <div class="flex justify-between text-xs sm:text-sm">
-                        <span class="text-gray-400">Разрешения:</span>
-                        <span class="text-gray-300" x-text="role.permissions.length"></span>
-                    </div>
-                    
-                    <div class="text-xs text-gray-500">
-                        <span x-show="role.is_default" class="bg-green-500/20 text-green-400 px-2 py-1 rounded-full">
-                            По умолчанию
-                        </span>
-                        <span x-show="!role.is_default" class="bg-blue-500/20 text-blue-400 px-2 py-1 rounded-full">
-                            Пользовательская
-                        </span>
-                    </div>
+
+                <div class="flex gap-2 border-t border-line/80 px-4 py-3 sm:px-5" x-show="!r.is_super">
+                    {% if can("roles.edit") %}
+                    <button type="button" class="btn-secondary min-h-[44px] flex-1" @click="openEdit(r)"><i class="fa-solid fa-pen"></i>Изменить</button>
+                    {% else %}
+                    <button type="button" class="btn-secondary min-h-[44px] flex-1" @click="openEdit(r)"><i class="fa-solid fa-eye"></i>Права</button>
+                    {% endif %}
+                    {% if can("roles.delete") %}
+                    <button type="button" class="btn-danger-soft btn-icon min-h-[44px] w-11" x-show="!r.is_default" @click="remove(r)" aria-label="Удалить роль" title="Удалить">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                    {% endif %}
                 </div>
-            </div>
+            </article>
         </template>
     </div>
 
-    <!-- Empty State -->
-    <div x-show="!loading && roles.length === 0" class="text-center py-12">
-        <i class="fas fa-shield-alt text-gray-500 text-4xl mb-4"></i>
-        <p class="text-gray-400 text-lg">Роли не найдены</p>
-    </div>
+    <template x-if="!loading && !roles.length">
+        <div class="card empty-state">
+            <img src="/admin/static/img/jelly.webp" alt="">
+            <h3>Ролей пока нет</h3>
+            <p>Создайте роль и отметьте, какие разделы ей доступны.</p>
+        </div>
+    </template>
 
-    <!-- Create/Edit Modal -->
-    <div x-show="showCreateModal || showEditModal" 
-         x-transition:enter="transition-opacity duration-300"
-         x-transition:enter-start="opacity-0"
-         x-transition:enter-end="opacity-100"
-         x-transition:leave="transition-opacity duration-300"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0"
-         class="fixed inset-0 bg-black/50 flex items-center justify-center p-2 sm:p-4 z-50 hidden"
-         x-cloak
-         :class="{ 'hidden': !(showCreateModal || showEditModal) }">
-        <div class="glass-effect rounded-2xl p-4 sm:p-6 w-full max-w-sm sm:max-w-lg md:max-w-2xl max-h-[85vh] sm:max-h-[90vh] overflow-y-auto"
-             @click.self="closeModal()">
-            <div class="flex justify-between items-center mb-4">
-                <h3 class="text-lg font-semibold" x-text="showEditModal ? 'Редактировать роль' : 'Создать роль'"></h3>
-                <button @click="closeModal()" class="text-gray-400 hover:text-white p-1 rounded-full" data-touch-target>
-                    <i class="fas fa-times text-lg"></i>
-                </button>
+    {# ---------- Модалка: создание / редактирование ---------- #}
+    <div class="modal-backdrop" x-show="modal.open" x-cloak x-transition.opacity @click.self="close()" @keydown.escape.window="modal.open && close()">
+        <form class="modal flex flex-col sm:max-w-2xl" x-show="modal.open" x-transition @submit.prevent="save()" novalidate>
+            <div class="modal-header sticky top-0 z-10 border-b border-line bg-surface pb-4">
+                <div class="min-w-0">
+                    <h3 class="modal-title" x-text="modal.readonly ? 'Права роли' : (modal.id ? 'Изменить роль' : 'Новая роль')"></h3>
+                    <p class="mt-0.5 text-sm text-ink-2">
+                        Выбрано <b class="tabular text-ink" x-text="form.permissions.length"></b> из <span class="tabular" x-text="permissions.length"></span>
+                    </p>
+                </div>
+                <button type="button" class="btn-icon btn-ghost -mr-2 shrink-0" @click="close()" aria-label="Закрыть"><i class="fa-solid fa-xmark text-lg"></i></button>
             </div>
-            
-            <form @submit.prevent="saveRole">
-                <div class="space-y-4">
-                    <!-- Name -->
-                    <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">Название роли</label>
-                        <input type="text" x-model="currentRole.name" 
-                               class="w-full px-3 py-3 bg-white/10 border border-white/20 rounded-2xl focus:outline-none focus:border-blue-400 text-base"
-                               required
-                               data-touch-target>
-                    </div>
-                    
-                    <!-- Description -->
-                    <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">Описание</label>
-                        <textarea x-model="currentRole.description" 
-                                  class="w-full px-3 py-3 bg-white/10 border border-white/20 rounded-2xl focus:outline-none focus:border-blue-400 text-base"
-                                  rows="2"
-                                  data-touch-target></textarea>
-                    </div>
-                    
-                    <!-- Default Role -->
-                    <div class="flex items-center" x-show="!showEditModal">
-                        <input type="checkbox" x-model="currentRole.is_default" 
-                               id="is_default" class="mr-2 w-5 h-5 rounded"
-                               data-touch-target>
-                        <label for="is_default" class="text-sm text-gray-300">Роль по умолчанию для новых пользователей</label>
-                    </div>
-                    
-                    <!-- Permissions -->
-                    <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">Разрешения</label>
-                        <div class="max-h-48 sm:max-h-64 overflow-y-auto border border-white/20 rounded-2xl p-3 sm:p-4">
-                            <template x-for="category in permissionCategories" :key="category">
-                                <div class="mb-3 sm:mb-4">
-                                    <h4 class="font-medium text-gray-300 mb-2 text-sm sm:text-base" x-text="getCategoryName(category)"></h4>
-                                    <div class="grid grid-cols-1 gap-2">
-                                        <template x-for="perm in permissionsByCategory[category]" :key="perm.id">
-                                            <label class="flex items-center space-x-3 text-sm sm:text-base py-1">
-                                                <input type="checkbox" 
-                                                       :value="perm.id" 
-                                                       x-model="currentRole.permissions"
-                                                       class="rounded border-white/20 w-5 h-5"
-                                                       data-touch-target>
-                                                <span class="flex-1" x-text="perm.name"></span>
-                                            </label>
-                                        </template>
-                                    </div>
-                                </div>
-                            </template>
+
+            <div class="modal-body flex-1 space-y-4 py-4">
+                <div>
+                    <label class="label" for="r-name">Название</label>
+                    <input id="r-name" class="input" :class="errors.name && 'is-invalid'" x-model="form.name" @input="errors.name = ''"
+                           maxlength="100" placeholder="например, Менеджер заказов" :disabled="modal.readonly" autocomplete="off">
+                    <p class="field-error" x-show="errors.name" x-text="errors.name"></p>
+                </div>
+                <div>
+                    <label class="label" for="r-desc">Описание <span class="font-semibold text-ink-3">· необязательно</span></label>
+                    <textarea id="r-desc" class="textarea !min-h-[72px]" rows="2" x-model="form.description" :disabled="modal.readonly"
+                              placeholder="Кому подходит эта роль"></textarea>
+                </div>
+
+                <div>
+                    <div class="mb-2 flex items-center justify-between gap-2">
+                        <span class="label !mb-0">Права</span>
+                        <div class="flex gap-1" x-show="!modal.readonly">
+                            <button type="button" class="btn-ghost btn-sm" @click="form.permissions = permissions.map((p) => p.id)">Все</button>
+                            <button type="button" class="btn-ghost btn-sm" @click="form.permissions = []">Ничего</button>
                         </div>
                     </div>
-                </div>
-                
-                <div class="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3 mt-6">
-                    <button type="button" @click="closeModal()" 
-                            class="px-4 py-3 border border-white/20 rounded-2xl hover:bg-white/10 text-base"
-                            data-touch-target>
-                        Отмена
-                    </button>
-                    <button type="submit" class="btn-primary px-4 py-3 rounded-2xl text-base" data-touch-target>
-                        <span x-text="showEditModal ? 'Сохранить' : 'Создать'"></span>
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
+                    <p class="field-error !mt-0 mb-2" x-show="errors.permissions" x-text="errors.permissions"></p>
 
-    <!-- Delete Confirmation Modal -->
-    <div x-show="showDeleteModal" 
-         x-transition:enter="transition-opacity duration-300"
-         x-transition:enter-start="opacity-0"
-         x-transition:enter-end="opacity-100"
-         x-transition:leave="transition-opacity duration-300"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0"
-         class="fixed inset-0 bg-black/50 flex items-center justify-center p-2 sm:p-4 z-50 hidden"
-         x-cloak
-         :class="{ 'hidden': !showDeleteModal }">
-        <div class="glass-effect rounded-2xl p-4 sm:p-6 w-full max-w-xs sm:max-w-md"
-             @click.self="closeModal()">
-            <div class="text-center">
-                <i class="fas fa-exclamation-triangle text-red-400 text-3xl mb-3"></i>
-                <h3 class="text-lg font-semibold mb-2">Подтверждение удаления</h3>
-                <p class="text-gray-400 mb-4 text-sm sm:text-base">
-                    Вы уверены, что хотите удалить роль "<span class="font-medium" x-text="currentRole.name"></span>"?
-                </p>
+                    <div class="space-y-3">
+                        <template x-for="cat in grouped" :key="cat.id">
+                            <div class="overflow-hidden rounded-2xl border border-line">
+                                <div class="flex items-center gap-3 bg-surface-2 px-3 py-2.5">
+                                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-sm text-primary"><i class="fa-solid" :class="cat.icon"></i></span>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="text-sm font-extrabold" x-text="cat.label"></div>
+                                        <div class="text-xs font-bold text-ink-3 tabular" x-text="`${catOn(cat)} из ${cat.items.length}`"></div>
+                                    </div>
+                                    <button type="button" class="chip min-h-[40px]" :class="catOn(cat) === cat.items.length && 'active'"
+                                            x-show="!modal.readonly" @click="toggleCategory(cat)">
+                                        <i class="fa-solid" :class="catOn(cat) === cat.items.length ? 'fa-check-double' : (catOn(cat) ? 'fa-minus' : 'fa-check')"></i>
+                                        <span x-text="catOn(cat) === cat.items.length ? 'Снять все' : 'Выбрать все'"></span>
+                                    </button>
+                                </div>
+                                <div class="divide-y divide-line/70">
+                                    <template x-for="p in cat.items" :key="p.id">
+                                        <button type="button" role="switch" :aria-checked="has(p.id).toString()" :disabled="modal.readonly"
+                                                class="flex min-h-[52px] w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-surface-2 disabled:cursor-default disabled:hover:bg-transparent"
+                                                @click="toggle(p.id)">
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block text-[15px] font-bold" :class="has(p.id) ? 'text-ink' : 'text-ink-2'" x-text="p.name"></span>
+                                                <span class="mono block text-ink-3" x-text="p.id"></span>
+                                            </span>
+                                            <span class="switch pointer-events-none" aria-hidden="true" :aria-checked="has(p.id).toString()"></span>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
             </div>
-            
-            <div class="flex flex-col sm:flex-row justify-center space-y-2 sm:space-y-0 sm:space-x-3">
-                <button @click="closeModal()" 
-                        class="px-4 py-3 border border-white/20 rounded-2xl hover:bg-white/10 text-base"
-                        data-touch-target>
-                    Отмена
-                </button>
-                <button @click="confirmDelete()" 
-                        class="btn-danger px-4 py-3 rounded-2xl text-base"
-                        data-touch-target>
-                    Удалить
+
+            <div class="modal-footer sticky bottom-0 z-10 border-t border-line bg-surface pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                <button type="button" class="btn-secondary min-h-[48px] sm:min-h-[42px]" @click="close()" x-text="modal.readonly ? 'Закрыть' : 'Отмена'"></button>
+                <button type="submit" class="btn-primary min-h-[48px] sm:min-h-[42px]" x-show="!modal.readonly" :disabled="saving">
+                    <i class="fa-solid" :class="saving ? 'fa-spinner fa-spin' : 'fa-check'"></i>
+                    <span x-text="modal.id ? 'Сохранить' : 'Создать роль'"></span>
                 </button>
             </div>
-        </div>
+        </form>
     </div>
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>
-document.addEventListener('alpine:init', () => {
-    Alpine.data('roles', () => ({
-        roles: [],
-        permissions: [],
-        permissionsByCategory: {},
-        permissionCategories: [],
-        currentRole: {
-            id: null,
-            name: '',
-            description: '',
-            permissions: [],
-            is_default: false
+function rolesPage() {
+    const CATEGORIES = [
+        { id: "orders", label: "Заказы", icon: "fa-box" },
+        { id: "participants", label: "Участники", icon: "fa-user-group" },
+        { id: "addresses", label: "Адреса", icon: "fa-location-dot" },
+        { id: "reports", label: "Отчёты", icon: "fa-chart-simple" },
+        { id: "broadcast", label: "Рассылки", icon: "fa-paper-plane" },
+        { id: "admin_users", label: "Администраторы", icon: "fa-user-shield" },
+        { id: "roles", label: "Роли", icon: "fa-key" },
+        { id: "settings", label: "Система", icon: "fa-sliders" },
+    ];
+    const catInfo = (id) => CATEGORIES.find((c) => c.id === id) || { id, label: id, icon: "fa-circle" };
+    const canEdit = {{ can("roles.edit") | tojson }}, canCreate = {{ can("roles.create") | tojson }};
+    const empty = () => ({ name: "", description: "", permissions: [] });
+
+    return {
+        roles: [], permissions: [], loading: true, saving: false,
+        modal: { open: false, id: null, readonly: false },
+        form: empty(),
+        errors: { name: "", permissions: "" },
+
+        get grouped() {
+            const groups = [];
+            for (const p of this.permissions) {
+                let g = groups.find((x) => x.id === p.category);
+                if (!g) { g = { ...catInfo(p.category), items: [] }; groups.push(g); }
+                g.items.push(p);
+            }
+            const order = CATEGORIES.map((c) => c.id);
+            return groups.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
         },
-        loading: true,
-        showCreateModal: false,
-        showEditModal: false,
-        showDeleteModal: false,
-        
-        init() {
-            // Убеждаемся, что модальные окна закрыты при инициализации
-            this.showCreateModal = false;
-            this.showEditModal = false;
-            this.showDeleteModal = false;
-            
-            console.log('Модальные окна инициализированы:', {
-                create: this.showCreateModal,
-                edit: this.showEditModal,
-                delete: this.showDeleteModal
-            });
-            
-            // Загружаем данные
-            this.loadData();
-        },
-        
-        async loadData() {
+
+        async init() {
             try {
-                this.loading = true;
-                console.log('Начало загрузки данных, состояние модальных окон:', {
-                    create: this.showCreateModal,
-                    edit: this.showEditModal,
-                    delete: this.showDeleteModal
-                });
-                
-                // Загрузка ролей
-                const rolesResponse = await fetch('/admin/api/roles');
-                console.log('Ответ API ролей:', rolesResponse.status, rolesResponse.statusText);
-                if (rolesResponse.ok) {
-                    const data = await rolesResponse.json();
-                    console.log('Данные ролей:', data);
-                    this.roles = data.roles || [];
+                const [r, p] = await Promise.all([api("/admin/api/roles"), api("/admin/api/roles/permissions")]);
+                this.roles = r.roles;
+                this.permissions = p.permissions;
+            } catch (e) { toastError(e); }
+            finally { this.loading = false; }
+        },
+        async reload() {
+            try { this.roles = (await api("/admin/api/roles")).roles; } catch (e) { toastError(e); }
+        },
+
+        known(r) { return (r.permissions || []).filter((id) => this.permissions.some((p) => p.id === id)); },
+        permCount(r) { return this.known(r).length; },
+        roleCategories(r) {
+            const set = new Set(r.permissions || []);
+            return this.grouped
+                .map((g) => ({ id: g.id, label: g.label, icon: g.icon, total: g.items.length, on: g.items.filter((p) => set.has(p.id)).length }))
+                .filter((c) => c.on > 0)
+                .map((c) => ({ ...c, full: c.on === c.total }));
+        },
+
+        has(id) { return this.form.permissions.includes(id); },
+        toggle(id) {
+            if (this.modal.readonly) return;
+            this.form.permissions = this.has(id) ? this.form.permissions.filter((x) => x !== id) : [...this.form.permissions, id];
+            this.errors.permissions = "";
+        },
+        catOn(cat) { return cat.items.filter((p) => this.has(p.id)).length; },
+        toggleCategory(cat) {
+            const ids = cat.items.map((p) => p.id);
+            const allOn = this.catOn(cat) === ids.length;
+            this.form.permissions = allOn
+                ? this.form.permissions.filter((x) => !ids.includes(x))
+                : [...new Set([...this.form.permissions, ...ids])];
+            this.errors.permissions = "";
+        },
+
+        openCreate() {
+            if (!canCreate) return;
+            this.form = empty();
+            this.errors = { name: "", permissions: "" };
+            this.modal = { open: true, id: null, readonly: false };
+            this.$nextTick(() => document.getElementById("r-name")?.focus());
+        },
+        openEdit(r) {
+            if (r.is_super) return;
+            this.form = { name: r.name, description: r.description || "", permissions: this.known(r) };
+            this.errors = { name: "", permissions: "" };
+            this.modal = { open: true, id: r.id, readonly: !canEdit };
+        },
+        close() { this.modal.open = false; },
+
+        async save() {
+            if (this.modal.readonly) return;
+            this.errors = { name: "", permissions: "" };
+            const name = this.form.name.trim();
+            if (!name) { this.errors.name = "Дайте роли название"; document.getElementById("r-name")?.focus(); return; }
+            if (this.roles.some((r) => r.id !== this.modal.id && r.name.toLowerCase() === name.toLowerCase())) {
+                this.errors.name = "Роль с таким названием уже есть"; return;
+            }
+            if (!this.form.permissions.length) {
+                const ok = await confirmAction({ title: "Роль без прав?", message: "Администратор с такой ролью увидит только главную и чат команды.", confirmText: "Всё равно сохранить" });
+                if (!ok) return;
+            }
+            this.saving = true;
+            const body = { name, description: this.form.description.trim(), permissions: this.form.permissions };
+            try {
+                if (this.modal.id) {
+                    await api(`/admin/api/roles/${this.modal.id}`, { method: "PUT", body });
+                    toast("Роль обновлена");
                 } else {
-                    console.error('Ошибка загрузки ролей:', rolesResponse.status);
+                    await api("/admin/api/roles", { method: "POST", body });
+                    toast("Роль создана");
                 }
-                
-                // Загрузка разрешений
-                const permsResponse = await fetch('/admin/api/roles/permissions');
-                if (permsResponse.ok) {
-                    this.permissions = await permsResponse.json();
-                    this.groupPermissionsByCategory();
-                }
-                
-                console.log('Загрузка данных завершена, состояние модальных окон:', {
-                    create: this.showCreateModal,
-                    edit: this.showEditModal,
-                    delete: this.showDeleteModal
-                });
-                
-            } catch (error) {
-                console.error('Error loading data:', error);
-                alert('Ошибка загрузки данных');
-            } finally {
-                this.loading = false;
+                this.modal.open = false;
+                await this.reload();
+            } catch (e) {
+                if ((e.message || "").toLowerCase().includes("назван")) this.errors.name = e.message;
+                else toastError(e);
+            } finally { this.saving = false; }
+        },
+
+        async remove(r) {
+            if (r.users_count > 0) {
+                toast(`Роль назначена ${r.users_count} ${plural(r.users_count, "администратору", "администраторам", "администраторам")} — сначала смените им роль`, "error");
+                return;
             }
-        },
-        
-        groupPermissionsByCategory() {
-            this.permissionsByCategory = {};
-            this.permissions.forEach(perm => {
-                if (!this.permissionsByCategory[perm.category]) {
-                    this.permissionsByCategory[perm.category] = [];
-                }
-                this.permissionsByCategory[perm.category].push(perm);
-            });
-            this.permissionCategories = Object.keys(this.permissionsByCategory);
-        },
-        
-        getCategoryName(category) {
-            const names = {
-                'orders': 'Заказы',
-                'participants': 'Участники',
-                'addresses': 'Адреса',
-                'reports': 'Отчеты',
-                'broadcast': 'Рассылки',
-                'admin_users': 'Администраторы',
-                'roles': 'Роли',
-                'settings': 'Настройки'
-            };
-            return names[category] || category;
-        },
-        
-        hasPermission(permission) {
-            // Временно отключаем проверку прав для отображения кнопок
-            return true;
-            /*
-            const authStore = Alpine.store('auth');
-            if (!authStore || !authStore.permissions) {
-                return false;
-            }
-            return authStore.permissions.includes(permission);
-            */
-        },
-        
-        createRole() {
-            console.log('createRole вызван, текущее состояние:', {
-                create: this.showCreateModal,
-                edit: this.showEditModal,
-                delete: this.showDeleteModal
-            });
-            
-            this.closeModal();
-            this.currentRole = {
-                id: null,
-                name: '',
-                description: '',
-                permissions: [],
-                is_default: false
-            };
-            this.showCreateModal = true;
-            
-            console.log('createRole завершен, новое состояние:', {
-                create: this.showCreateModal,
-                edit: this.showEditModal,
-                delete: this.showDeleteModal
-            });
-        },
-        
-        editRole(role) {
-            this.closeModal();
-            this.currentRole = {
-                id: role.id,
-                name: role.name,
-                description: role.description || '',
-                permissions: [...role.permissions],
-                is_default: role.is_default || false
-            };
-            this.showEditModal = true;
-        },
-        
-        deleteRole(role) {
-            this.closeModal();
-            this.currentRole = { ...role };
-            this.showDeleteModal = true;
-        },
-        
-        closeModal() {
-            console.log('closeModal вызван, текущее состояние:', {
-                create: this.showCreateModal,
-                edit: this.showEditModal,
-                delete: this.showDeleteModal
-            });
-            
-            this.showCreateModal = false;
-            this.showEditModal = false;
-            this.showDeleteModal = false;
-            
-            console.log('closeModal завершен, новое состояние:', {
-                create: this.showCreateModal,
-                edit: this.showEditModal,
-                delete: this.showDeleteModal
-            });
-        },
-        
-        async saveRole() {
+            const ok = await confirmAction({ title: `Удалить роль «${r.name}»?`, message: "Роль исчезнет из списка. Отменить нельзя.", confirmText: "Удалить", danger: true });
+            if (!ok) return;
             try {
-                const url = this.showEditModal ? 
-                    `/admin/api/roles/${this.currentRole.id}` : 
-                    '/admin/api/roles';
-                
-                const method = this.showEditModal ? 'PUT' : 'POST';
-                
-                const response = await fetch(url, {
-                    method: method,
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(this.currentRole)
-                });
-                
-                if (!response.ok) {
-                    throw new Error('Failed to save role');
-                }
-                
-                await this.loadData();
-                this.closeModal();
-                
-            } catch (error) {
-                console.error('Error saving role:', error);
-                alert('Ошибка сохранения роли');
-            }
+                await api(`/admin/api/roles/${r.id}`, { method: "DELETE" });
+                this.roles = this.roles.filter((x) => x.id !== r.id);
+                toast("Роль удалена");
+            } catch (e) { toastError(e); }
         },
-        
-        async confirmDelete() {
-            try {
-                const response = await fetch(`/admin/api/roles/${this.currentRole.id}`, {
-                    method: 'DELETE'
-                });
-                
-                if (!response.ok) {
-                    throw new Error('Failed to delete role');
-                }
-                
-                await this.loadData();
-                this.closeModal();
-                
-            } catch (error) {
-                console.error('Error deleting role:', error);
-                alert('Ошибка удаления роли');
-            }
-        }
-    }));
-});
+    };
+}
 </script>
-{% endblock %} 
+{% endblock %}

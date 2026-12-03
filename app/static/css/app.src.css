@@ -1,0 +1,271 @@
+/* SEABLUU Admin — дизайн-система.
+ * Палитра: глубокий океан (логотип SEA BLUU), прозрачная медуза (aqua),
+ * румянец (blush), звёздочки (star). Исходник для Tailwind: npm run build:css
+ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: 238 245 255;
+    --surface: 255 255 255;
+    --surface-2: 245 249 255;
+    --surface-3: 232 241 254;
+    --ink: 14 35 80;
+    --ink-2: 74 95 138;
+    --ink-3: 128 146 182;
+    --line: 220 231 247;
+    --primary: 31 86 200;
+    --primary-soft: 225 238 254;
+    --shadow: 16 42 100;
+
+    --ocean-50: 240 246 255;
+    --ocean-100: 225 238 254;
+    --ocean-200: 191 217 251;
+    --ocean-300: 141 184 247;
+    --ocean-400: 92 147 240;
+    --ocean-500: 47 111 228;
+    --ocean-600: 31 86 200;
+    --ocean-700: 22 63 150;
+    --ocean-800: 15 46 110;
+    --ocean-900: 10 31 77;
+
+    --aqua: 124 203 242;   --aqua-soft: 222 243 253;  --aqua-ink: 14 100 146;
+    --blush: 244 154 184;  --blush-soft: 253 232 240; --blush-ink: 186 52 98;
+    --star: 242 207 91;    --star-soft: 253 244 214;  --star-ink: 133 94 6;
+    --mint: 76 190 150;    --mint-soft: 222 246 236;  --mint-ink: 20 112 80;
+    --danger: 229 72 77;   --danger-soft: 253 233 233; --danger-ink: 178 34 40;
+    color-scheme: light;
+  }
+
+  [data-theme="dark"] {
+    --bg: 6 18 44;
+    --surface: 12 30 66;
+    --surface-2: 16 38 82;
+    --surface-3: 22 48 100;
+    --ink: 232 240 255;
+    --ink-2: 168 188 224;
+    --ink-3: 116 138 180;
+    --line: 33 60 110;
+    --primary: 92 147 240;
+    --primary-soft: 24 52 110;
+    --shadow: 0 0 0;
+
+    --aqua-soft: 16 58 84;    --aqua-ink: 150 215 245;
+    --blush-soft: 72 28 52;   --blush-ink: 248 180 204;
+    --star-soft: 70 56 18;    --star-ink: 245 215 120;
+    --mint-soft: 14 60 48;    --mint-ink: 130 220 185;
+    --danger-soft: 78 22 28;  --danger-ink: 255 150 150;
+    color-scheme: dark;
+  }
+
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  a, button, input, select, textarea, label { touch-action: manipulation; }
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    font-weight: 500;
+    background-image:
+      radial-gradient(900px 500px at 100% -10%, rgb(var(--aqua) / 0.18), transparent 60%),
+      radial-gradient(700px 400px at -10% 110%, rgb(var(--blush) / 0.12), transparent 60%);
+    background-attachment: fixed;
+  }
+  h1, h2, h3, h4 { @apply font-display text-ink; font-weight: 800; letter-spacing: -0.01em; }
+  [x-cloak] { display: none !important; }
+  :focus-visible { outline: 2px solid rgb(var(--ocean-400)); outline-offset: 2px; }
+  ::selection { background: rgb(var(--aqua) / 0.45); }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  /* тонкие скроллбары */
+  * { scrollbar-width: thin; scrollbar-color: rgb(var(--ink-3) / 0.4) transparent; }
+}
+
+@layer components {
+  /* ---------- Каркас ---------- */
+  .app-sidebar {
+    background:
+      radial-gradient(400px 300px at 0% 0%, rgb(var(--aqua) / 0.22), transparent 70%),
+      radial-gradient(300px 260px at 100% 100%, rgb(var(--blush) / 0.18), transparent 70%),
+      linear-gradient(180deg, #0b2357 0%, #10307a 55%, #163f96 100%);
+  }
+  .nav-section { @apply px-3 pt-5 pb-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-white/45; }
+  .nav-link {
+    @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-bold text-white/75 transition;
+  }
+  .nav-link:hover { @apply bg-white/10 text-white; }
+  .nav-link.active { @apply bg-white text-ocean-800 shadow-glow; }
+  .nav-link.active .nav-icon { @apply text-ocean-500; }
+  .nav-icon { @apply w-5 text-center text-[15px] opacity-90; }
+
+  .topbar { @apply sticky top-0 z-30 border-b border-line/70 bg-bg/80 backdrop-blur-xl; padding-top: env(safe-area-inset-top); }
+  /* плавающая кнопка действия на телефоне (над нижней навигацией) */
+  .fab {
+    @apply fixed right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-ocean-600 text-xl text-white shadow-glow
+           transition active:scale-95 lg:hidden;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+  .bottom-nav {
+    @apply fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-xl lg:hidden;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .bottom-nav a { @apply flex min-h-[60px] flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-bold text-ink-3 active:bg-surface-3; }
+  .bottom-nav a.active { @apply text-primary; }
+  .bottom-nav a i { @apply text-lg; }
+
+  /* ---------- Заголовки страниц ---------- */
+  .page-header { @apply mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between; }
+  .page-title { @apply text-2xl sm:text-[28px] leading-tight; }
+  .page-subtitle { @apply mt-1 text-sm text-ink-2; }
+  .section-title { @apply text-base font-extrabold text-ink; }
+
+  /* ---------- Карточки ---------- */
+  .card { @apply rounded-2xl border border-line/80 bg-surface shadow-card; }
+  .card-pad { @apply p-4 sm:p-5; }
+  .card-header { @apply flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3.5 sm:px-5; }
+  .card-title { @apply text-[15px] font-extrabold text-ink; }
+
+  .stat { @apply card card-pad relative overflow-hidden; }
+  .stat-label { @apply text-[13px] font-bold text-ink-2; }
+  .stat-value { @apply mt-1 text-3xl font-extrabold text-ink tabular; }
+  .stat-icon { @apply flex h-10 w-10 items-center justify-center rounded-xl text-base; }
+
+  /* ---------- Кнопки ---------- */
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-transparent
+           px-4 py-2.5 text-sm font-extrabold leading-none transition active:scale-[0.98]
+           disabled:pointer-events-none disabled:opacity-50;
+    min-height: 42px;
+  }
+  .btn-primary { @apply btn bg-ocean-600 text-white shadow-glow hover:bg-ocean-700; }
+  [data-theme="dark"] .btn-primary { @apply bg-ocean-500 hover:bg-ocean-400; }
+  .btn-secondary { @apply btn border-line bg-surface text-ink hover:border-ocean-300 hover:bg-surface-2; }
+  .btn-ghost { @apply btn text-ink-2 hover:bg-surface-3 hover:text-ink; }
+  .btn-danger { @apply btn bg-danger text-white hover:brightness-95; }
+  .btn-danger-soft { @apply btn bg-danger-soft text-danger-ink hover:brightness-95; }
+  .btn-pink { @apply btn bg-blush text-white hover:brightness-95; }
+  .btn-sm { min-height: 34px; @apply px-3 py-1.5 text-[13px] rounded-lg; }
+  .btn-icon { @apply btn px-0; width: 42px; }
+  .btn-icon.btn-sm { width: 34px; @apply px-0; }
+
+  /* ---------- Формы ---------- */
+  .label { @apply mb-1.5 block text-[13px] font-extrabold text-ink-2; }
+  .hint { @apply mt-1.5 text-xs text-ink-3; }
+  .field-error { @apply mt-1.5 text-xs font-bold text-danger; }
+  .input, .select, .textarea {
+    @apply block w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base sm:text-[15px] font-semibold text-ink
+           placeholder:font-medium placeholder:text-ink-3 transition
+           focus:border-ocean-400 focus:outline-none focus:ring-4 focus:ring-ocean-400/15;
+    min-height: 42px;
+  }
+  .input.is-invalid, .select.is-invalid, .textarea.is-invalid { @apply border-danger focus:ring-danger/15; }
+  .select {
+    @apply appearance-none pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath stroke='%238092B6' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 14px center;
+  }
+  .textarea { @apply min-h-[110px] leading-relaxed; }
+  .input-icon { @apply relative; }
+  .input-icon > i { @apply pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-ink-3; }
+  .input-icon > .input { @apply pl-10; }
+  .checkbox { @apply h-[18px] w-[18px] cursor-pointer rounded-md border-line text-ocean-600 accent-[rgb(var(--ocean-600))]; }
+  .switch { @apply relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-surface-3 transition; }
+  .switch[aria-checked="true"] { @apply bg-ocean-500; }
+  .switch::after { content: ""; @apply absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition; }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); }
+
+  /* ---------- Бейджи и чипы ---------- */
+  .badge { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-extrabold leading-none; }
+  .badge-neutral { @apply bg-surface-3 text-ink-2; }
+  .badge-info { @apply bg-ocean-100 text-ocean-700; }
+  [data-theme="dark"] .badge-info { @apply bg-ocean-800 text-ocean-200; }
+  .badge-sea { @apply bg-aqua-soft text-aqua-ink; }
+  .badge-warn { @apply bg-star-soft text-star-ink; }
+  .badge-success { @apply bg-mint-soft text-mint-ink; }
+  .badge-pink { @apply bg-blush-soft text-blush-ink; }
+  .badge-danger { @apply bg-danger-soft text-danger-ink; }
+  .dot { @apply inline-block h-1.5 w-1.5 rounded-full bg-current; }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-3 py-1.5
+           text-[13px] font-bold text-ink-2 transition hover:border-ocean-300 hover:text-ink;
+  }
+  .chip.active { @apply border-ocean-600 bg-ocean-600 text-white; }
+
+  /* ---------- Таблицы ---------- */
+  .table-wrap { @apply overflow-x-auto; }
+  .table { @apply w-full text-left text-sm; }
+  .table thead th {
+    @apply whitespace-nowrap border-b border-line bg-surface-2 px-4 py-3 text-[12px] font-extrabold uppercase tracking-wider text-ink-3;
+  }
+  .table tbody td { @apply border-b border-line/70 px-4 py-3 align-middle font-semibold text-ink; }
+  .table tbody tr { @apply transition-colors; }
+  .table tbody tr:hover { @apply bg-surface-2; }
+  .table tbody tr:last-child td { @apply border-b-0; }
+  .table tbody tr.is-selected { @apply bg-ocean-50; }
+  [data-theme="dark"] .table tbody tr.is-selected { @apply bg-ocean-800/40; }
+
+  /* мобильные карточки-строки */
+  .list-row { @apply flex items-start gap-3 border-b border-line/70 px-4 py-3.5 last:border-b-0; }
+  .is-selected-row { @apply bg-ocean-50; }
+  [data-theme="dark"] .is-selected-row { @apply bg-ocean-800/40; }
+
+  /* ---------- Аватары ---------- */
+  .avatar {
+    @apply inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-ocean-100 font-extrabold text-ocean-700;
+  }
+  [data-theme="dark"] .avatar { @apply bg-ocean-700 text-ocean-100; }
+  .avatar img { @apply h-full w-full object-cover; }
+
+  /* ---------- Модалки, тосты, меню ---------- */
+  .modal-backdrop { @apply fixed inset-0 z-50 flex items-end justify-center bg-ocean-900/45 p-0 backdrop-blur-sm sm:items-center sm:p-4; }
+  .modal {
+    @apply max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-line bg-surface shadow-pop sm:max-w-lg sm:rounded-3xl;
+  }
+  .modal-header { @apply flex items-start justify-between gap-4 px-5 pb-2 pt-5 sm:px-6; }
+  .modal-title { @apply text-lg font-extrabold; }
+  .modal-body { @apply px-5 py-3 sm:px-6; }
+  .modal-footer { @apply flex flex-col-reverse gap-2 px-5 pb-5 pt-3 sm:flex-row sm:justify-end sm:px-6; }
+
+  .menu { @apply absolute z-40 mt-2 min-w-[200px] overflow-hidden rounded-2xl border border-line bg-surface p-1.5 shadow-pop; }
+  .menu-item { @apply flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-bold text-ink-2 hover:bg-surface-3 hover:text-ink; }
+
+  .toast {
+    @apply pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-sm font-bold text-ink shadow-pop;
+  }
+
+  /* ---------- Прочее ---------- */
+  .empty-state { @apply flex flex-col items-center justify-center px-6 py-14 text-center; }
+  .empty-state img { @apply mb-4 h-24 w-24 rounded-full object-cover shadow-card animate-bob; }
+  .empty-state h3 { @apply text-base font-extrabold; }
+  .empty-state p { @apply mt-1 max-w-sm text-sm text-ink-2; }
+
+  .skeleton { @apply animate-pulse rounded-lg bg-surface-3; }
+  .progress { @apply h-2 w-full overflow-hidden rounded-full bg-surface-3; }
+  .progress > span { @apply block h-full rounded-full bg-gradient-to-r from-aqua to-ocean-500 transition-all; }
+  .divider { @apply my-4 border-t border-line; }
+  .kbd { @apply rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-3; }
+  .link { @apply font-bold text-primary hover:underline; }
+  .mono { @apply font-mono text-[13px] tracking-tight; }
+
+  .tabs { @apply flex gap-1 overflow-x-auto rounded-2xl border border-line bg-surface-2 p-1; }
+  .tab { @apply whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-extrabold text-ink-2 transition hover:text-ink; }
+  .tab.active { @apply bg-surface text-ink shadow-card; }
+
+  /* шкала статусов заказа */
+  .status-track { @apply flex gap-1; }
+  .status-track > span { @apply h-1.5 flex-1 rounded-full bg-surface-3; }
+  .status-track > span.on { @apply bg-gradient-to-r from-aqua to-ocean-500; }
+  .status-track > span.done { @apply bg-mint; }
+
+  /* страна заказа (флаги-эмодзи не отображаются в Windows, поэтому — цветной код) */
+  .country-tag {
+    @apply inline-flex h-6 min-w-[32px] items-center justify-center rounded-lg bg-surface-3 px-1.5 text-[11px] font-black tracking-wider text-ink-2;
+  }
+  .country-tag[data-c="KR"] { @apply bg-blush-soft text-blush-ink; }
+  .country-tag[data-c="CN"] { @apply bg-star-soft text-star-ink; }
+  .country-tag[data-c="JP"] { @apply bg-aqua-soft text-aqua-ink; }
+  .country-tag.lg { @apply h-10 min-w-[40px] rounded-xl text-[13px]; }
+
+  /* декоративная звёздочка */
+  .sparkle { @apply pointer-events-none absolute text-star opacity-80; }
+}

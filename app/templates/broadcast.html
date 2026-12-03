@@ -1,134 +1,433 @@
 {% extends "base.html" %}
-
 {% block page_title %}Рассылки{% endblock %}
-
 {% block content %}
-<div x-data="broadcast()" class="space-y-4 lg:space-y-6">
-    <div class="glass-effect rounded-2xl p-4 lg:p-6">
-        <h3 class="text-base lg:text-lg font-semibold mb-3 lg:mb-4">Рассылка сообщений</h3>
-        
-        <div class="responsive-grid gap-3 lg:gap-6 mb-4 lg:mb-6">
-            <button @click="setType('unpaid')" 
-                    class="p-4 lg:p-6 rounded-2xl border transition-all duration-200 text-left"
-                    :class="type === 'unpaid' ? 'bg-yellow-500/20 border-yellow-500/50' : 'bg-white/5 border-white/10 hover:border-white/20'"
-                    data-touch-target>
-                <div class="flex items-center space-x-3 mb-2 lg:mb-3">
-                    <i class="fas fa-exclamation-triangle text-yellow-400 text-lg lg:text-2xl"></i>
-                    <h4 class="font-semibold text-sm lg:text-base">Неплательщики</h4>
-                </div>
-                <p class="text-gray-400 text-xs lg:text-sm">Уведомление пользователям, которые не оплатили заказ</p>
-            </button>
+<div x-data="broadcastPage()" x-init="init()" class="pb-20 lg:pb-0">
 
-            <button @click="setType('all')" 
-                    class="p-4 lg:p-6 rounded-2xl border transition-all duration-200 text-left"
-                    :class="type === 'all' ? 'bg-blue-500/20 border-blue-500/50' : 'bg-white/5 border-white/10 hover:border-white/20'"
-                    data-touch-target>
-                <div class="flex items-center space-x-3 mb-2 lg:mb-3">
-                    <i class="fas fa-users text-blue-400 text-lg lg:text-2xl"></i>
-                    <h4 class="font-semibold text-sm lg:text-base">Все пользователи</h4>
-                </div>
-                <p class="text-gray-400 text-xs lg:text-sm">Сообщение всем пользователям бота</p>
-            </button>
-        </div>
-
-        <div x-show="type">
-            <label class="block text-sm font-medium text-gray-400 mb-2">Сообщение</label>
-            <textarea x-model="message" rows="4"
-                      class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all duration-200"
-                      placeholder="Введите текст сообщения..."
-                      data-touch-target></textarea>
-            
-            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-2 lg:space-y-0 mt-4 lg:mt-6">
-                <span class="text-gray-400 text-sm text-center lg:text-left" x-text="`Длина: ${message.length} символов`"></span>
-                <button @click="sendBroadcast()" 
-                        :disabled="!message || loading"
-                        class="btn-primary px-4 py-3 rounded-2xl font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 text-sm lg:text-base"
-                        data-touch-target>
-                    <i class="fas fa-spinner fa-spin mr-2" x-show="loading"></i>
-                    Отправить
-                </button>
-            </div>
+    {# ---------- Заголовок ---------- #}
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Рассылки</h1>
+            <p class="page-subtitle">Сообщение клиентам от имени бота в Telegram</p>
         </div>
     </div>
 
-    <!-- Results -->
-    <div x-show="result" 
-         x-transition:enter="transition-all duration-300 ease-out"
-         x-transition:enter-start="opacity-0 transform translate-y-4"
-         x-transition:enter-end="opacity-100 transform translate-y-0"
-         class="glass-effect rounded-2xl p-4 lg:p-6">
-        <h3 class="text-base lg:text-lg font-semibold mb-3 lg:mb-4">Результаты рассылки</h3>
-        <div class="space-y-2">
-            <div class="flex items-center justify-between">
-                <span class="text-gray-400 text-sm">Отправлено:</span>
-                <span class="text-green-400 text-sm" x-text="result.sent || 0"></span>
+    {# ---------- Прогресс рассылки ---------- #}
+    <template x-if="job">
+        <section class="card card-pad mb-4 animate-fade-up">
+            <div class="flex items-start gap-3">
+                <div class="stat-icon shrink-0"
+                     :class="!job.done ? 'bg-primary-soft text-primary' : (job.failed && !job.sent ? 'bg-danger-soft text-danger-ink' : (job.failed ? 'bg-star-soft text-star-ink' : 'bg-mint-soft text-mint-ink'))">
+                    <i class="fa-solid" :class="!job.done ? 'fa-paper-plane animate-pulse' : (job.failed && !job.sent ? 'fa-circle-xmark' : (job.failed ? 'fa-triangle-exclamation' : 'fa-circle-check'))"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="card-title" x-text="job.done ? 'Рассылка завершена' : 'Идёт рассылка…'"></h2>
+                        <span class="text-sm font-extrabold tabular text-ink-2" x-text="jobPercent + '%'"></span>
+                    </div>
+                    <div class="progress mt-2.5 !h-3"><span :style="`width: ${jobPercent}%`"></span></div>
+                    <div class="mt-3 grid grid-cols-3 gap-2 text-center">
+                        <div class="rounded-xl bg-mint-soft px-2 py-2">
+                            <div class="text-lg font-extrabold tabular text-mint-ink" x-text="job.sent"></div>
+                            <div class="text-xs font-bold text-mint-ink">доставлено</div>
+                        </div>
+                        <div class="rounded-xl bg-danger-soft px-2 py-2">
+                            <div class="text-lg font-extrabold tabular text-danger-ink" x-text="job.failed"></div>
+                            <div class="text-xs font-bold text-danger-ink">не дошло</div>
+                        </div>
+                        <div class="rounded-xl bg-surface-2 px-2 py-2">
+                            <div class="text-lg font-extrabold tabular text-ink" x-text="job.total"></div>
+                            <div class="text-xs font-bold text-ink-3">всего</div>
+                        </div>
+                    </div>
+                    <p class="mt-3 text-sm font-semibold text-danger-ink" x-show="job.error" x-text="'Причина: ' + job.error"></p>
+                    <p class="mt-3 text-sm font-semibold text-danger-ink" x-show="jobError" x-text="jobError"></p>
+                    <p class="hint" x-show="job.done && job.failed && !job.error">Не дошло тем, кто заблокировал бота или удалил чат с ним.</p>
+                    <div class="mt-3 flex justify-end" x-show="job.done || jobError">
+                        <button class="btn-secondary min-h-[44px]" @click="closeJob()"><i class="fa-solid fa-xmark"></i>Скрыть</button>
+                    </div>
+                </div>
             </div>
-            <div class="flex items-center justify-between">
-                <span class="text-gray-400 text-sm">Не удалось отправить:</span>
-                <span class="text-red-400 text-sm" x-text="result.failed || 0"></span>
+        </section>
+    </template>
+
+    {# ---------- Кому ---------- #}
+    <section class="card mb-4">
+        <div class="card-header">
+            <h2 class="card-title">Кому отправить</h2>
+            <span class="badge tabular" :class="count ? 'badge-info' : 'badge-neutral'">
+                <i class="fa-solid fa-spinner fa-spin" x-show="counting"></i>
+                <i class="fa-solid fa-user" x-show="!counting"></i>
+                <span x-text="countLabel"></span>
+            </span>
+        </div>
+        <div class="card-pad space-y-4">
+            <div class="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
+                <template x-for="a in audiences" :key="a.key">
+                    <button type="button" class="flex min-h-[44px] flex-col items-start gap-2 rounded-2xl border-2 p-3 text-left transition sm:p-4"
+                            :class="audience === a.key ? 'border-ocean-500 bg-primary-soft' : 'border-line bg-surface hover:border-ocean-300'"
+                            :aria-pressed="audience === a.key" @click="audience = a.key">
+                        <span class="stat-icon !h-9 !w-9" :class="a.tone"><i class="fa-solid" :class="a.icon"></i></span>
+                        <span class="text-sm font-extrabold text-ink" x-text="a.title"></span>
+                        <span class="text-xs font-semibold leading-snug text-ink-2" x-text="a.desc"></span>
+                    </button>
+                </template>
             </div>
-            <div class="flex items-center justify-between">
-                <span class="text-gray-400 text-sm">Всего:</span>
-                <span class="text-sm" x-text="result.total || 0"></span>
+
+            <div x-show="audience === 'group'" x-cloak>
+                <label class="label" for="bc-group">Группа</label>
+                <select id="bc-group" class="select min-h-[44px]" x-model="groupId">
+                    <option value="">Выберите группу…</option>
+                    <template x-for="g in groups" :key="g.id">
+                        <option :value="String(g.id)" :selected="String(g.id) === groupId" x-text="`${g.name} (${g.order_count ?? 0} ${plural(g.order_count ?? 0, 'заказ', 'заказа', 'заказов')})`"></option>
+                    </template>
+                </select>
+                <p class="field-error" x-show="groupsError" x-text="groupsError"></p>
+                <p class="hint" x-show="!groupsError && groupsLoaded && !groups.length">Групп пока нет — создайте их в разделе «Группы».</p>
             </div>
+
+            <div x-show="audience === 'status'" x-cloak>
+                <label class="label" for="bc-status">Статус заказов</label>
+                <select id="bc-status" class="select min-h-[44px]" x-model="status">
+                    <option value="">Выберите статус…</option>
+                    <template x-for="s in SB.statuses" :key="s"><option :value="s" :selected="s === status" x-text="s"></option></template>
+                </select>
+            </div>
+
+            <p class="field-error" x-show="countError" x-text="countError"></p>
+
+            <div class="flex gap-3 rounded-xl bg-aqua-soft p-3 text-sm font-semibold text-aqua-ink">
+                <i class="fa-solid fa-circle-info mt-0.5"></i>
+                <p>Бот может написать только тем, кто хотя бы раз заполнил адрес в боте. Участники без адреса не получат сообщение — в счётчике они не учитываются.</p>
+            </div>
+        </div>
+    </section>
+
+    {# ---------- Вкладки (телефон) ---------- #}
+    <div class="tabs mb-4 lg:hidden" role="tablist">
+        <button class="tab min-h-[44px] flex-1" :class="mobileTab === 'text' && 'active'" role="tab" :aria-selected="mobileTab === 'text'" @click="mobileTab = 'text'">
+            <i class="fa-solid fa-pen mr-1.5"></i>Текст
+        </button>
+        <button class="tab min-h-[44px] flex-1" :class="mobileTab === 'preview' && 'active'" role="tab" :aria-selected="mobileTab === 'preview'" @click="mobileTab = 'preview'">
+            <i class="fa-solid fa-mobile-screen mr-1.5"></i>Превью
+        </button>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+        {# ---------- Текст ---------- #}
+        <div class="min-w-0 space-y-4" :class="mobileTab !== 'text' && 'hidden lg:block'">
+            <section class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Сообщение</h2>
+                    <span class="text-xs font-extrabold tabular" :class="tooLong ? 'text-danger' : (message.length > MAX * 0.9 ? 'text-star-ink' : 'text-ink-3')"
+                          x-text="`${message.length} / ${MAX}`"></span>
+                </div>
+                <div class="card-pad">
+                    <div class="mb-2 flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface-2 p-1" role="toolbar" aria-label="Форматирование">
+                        <button type="button" class="btn-ghost !min-h-[44px] !w-11 !px-0" title="Жирный (Ctrl+B)" aria-label="Жирный" @click="wrap('<b>', '</b>')"><i class="fa-solid fa-bold"></i></button>
+                        <button type="button" class="btn-ghost !min-h-[44px] !w-11 !px-0" title="Курсив (Ctrl+I)" aria-label="Курсив" @click="wrap('<i>', '</i>')"><i class="fa-solid fa-italic"></i></button>
+                        <button type="button" class="btn-ghost !min-h-[44px] !w-11 !px-0" title="Подчёркнутый (Ctrl+U)" aria-label="Подчёркнутый" @click="wrap('<u>', '</u>')"><i class="fa-solid fa-underline"></i></button>
+                        <button type="button" class="btn-ghost !min-h-[44px] !w-11 !px-0" title="Зачёркнутый" aria-label="Зачёркнутый" @click="wrap('<s>', '</s>')"><i class="fa-solid fa-strikethrough"></i></button>
+                        <button type="button" class="btn-ghost !min-h-[44px] !w-11 !px-0" title="Моноширинный" aria-label="Моноширинный" @click="wrap('<code>', '</code>')"><i class="fa-solid fa-code"></i></button>
+                        <button type="button" class="btn-ghost !min-h-[44px] !w-11 !px-0" title="Ссылка" aria-label="Ссылка" @click="insertLink()"><i class="fa-solid fa-link"></i></button>
+                        <button type="button" class="btn-ghost !min-h-[44px] ml-auto !px-3 text-[13px]" x-show="message" @click="clearMessage()"><i class="fa-solid fa-eraser"></i><span class="hidden sm:inline">Очистить</span></button>
+                    </div>
+                    <textarea x-ref="ta" class="textarea min-h-[220px]" rows="9" x-model="message"
+                              :class="tooLong && 'is-invalid'"
+                              placeholder="Здравствуйте! …"
+                              @keydown.ctrl.b.prevent="wrap('<b>', '</b>')" @keydown.meta.b.prevent="wrap('<b>', '</b>')"
+                              @keydown.ctrl.i.prevent="wrap('<i>', '</i>')" @keydown.meta.i.prevent="wrap('<i>', '</i>')"
+                              @keydown.ctrl.u.prevent="wrap('<u>', '</u>')" @keydown.meta.u.prevent="wrap('<u>', '</u>')"></textarea>
+                    <p class="field-error" x-show="tooLong" x-text="`Слишком длинно: Telegram принимает до ${MAX} символов`"></p>
+                    <p class="mt-1.5 text-xs font-bold text-star-ink" x-show="hasStrayTags" x-cloak>
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        В тексте есть символ «&lt;» или тег, который Telegram не поддерживает, — сообщение уйдёт без форматирования.
+                    </p>
+                    <p class="hint">Поддерживается: &lt;b&gt;, &lt;i&gt;, &lt;u&gt;, &lt;s&gt;, &lt;code&gt;, &lt;a href="…"&gt;. Эмодзи можно вставлять как есть.</p>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Шаблоны</h2>
+                    <span class="text-xs font-semibold text-ink-3">заменят текст</span>
+                </div>
+                <div class="grid gap-2 p-3 sm:grid-cols-2 sm:p-4">
+                    <template x-for="t in templates" :key="t.title">
+                        <button type="button" class="flex min-h-[44px] items-start gap-3 rounded-xl border border-line bg-surface-2 p-3 text-left transition hover:border-ocean-300"
+                                @click="useTemplate(t)">
+                            <span class="stat-icon !h-9 !w-9 shrink-0" :class="t.tone"><i class="fa-solid" :class="t.icon"></i></span>
+                            <span class="min-w-0">
+                                <span class="block text-sm font-extrabold text-ink" x-text="t.title"></span>
+                                <span class="block text-xs font-semibold text-ink-3" x-text="t.hint"></span>
+                            </span>
+                        </button>
+                    </template>
+                </div>
+            </section>
+        </div>
+
+        {# ---------- Превью + отправка ---------- #}
+        <div class="min-w-0 space-y-4 lg:sticky lg:top-[88px]" :class="mobileTab !== 'preview' && 'hidden lg:block'">
+            <section class="mx-auto w-full max-w-[380px] overflow-hidden rounded-[28px] border border-line bg-surface shadow-card">
+                <div class="flex items-center gap-3 border-b border-line px-4 py-3">
+                    <img src="/admin/static/img/logo-256.webp" alt="" class="h-10 w-10 rounded-full object-cover">
+                    <div class="min-w-0 flex-1 leading-tight">
+                        <div class="text-sm font-extrabold text-ink">SEABLUU</div>
+                        <div class="text-xs font-semibold text-ink-3">бот</div>
+                    </div>
+                    <i class="fa-solid fa-ellipsis-vertical text-ink-3"></i>
+                </div>
+                <div class="min-h-[300px] bg-gradient-to-b from-aqua-soft to-blush-soft p-3 sm:p-4">
+                    <div class="mb-3 text-center"><span class="rounded-full bg-surface/70 px-2.5 py-1 text-[11px] font-bold text-ink-2">Сегодня</span></div>
+                    <div class="max-w-[90%] rounded-2xl rounded-bl-md bg-surface px-3.5 pb-1.5 pt-2.5 text-[15px] leading-snug text-ink shadow-card">
+                        <div class="whitespace-pre-wrap break-words [&_a]:font-bold [&_a]:text-primary [&_a]:underline [&_code]:rounded [&_code]:bg-surface-3 [&_code]:px-1 [&_code]:font-mono [&_code]:text-[13px]"
+                             x-show="message.trim()" x-html="previewHtml"></div>
+                        <div class="text-ink-3" x-show="!message.trim()">Здесь появится ваше сообщение</div>
+                        <div class="mt-1 text-right text-[11px] font-semibold text-ink-3" x-text="nowTime"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card card-pad hidden lg:block">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-ink-3">Получатели</div>
+                        <div class="truncate text-sm font-extrabold text-ink" x-text="audienceSummary"></div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-2xl font-extrabold tabular text-ink" x-text="count ?? '—'"></div>
+                    </div>
+                </div>
+                <button class="btn-primary mt-4 w-full min-h-[44px]" :disabled="!canSend" @click="send()">
+                    <i class="fa-solid" :class="sending ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>
+                    <span x-text="sendLabel"></span>
+                </button>
+                <p class="hint text-center" x-text="sendHint"></p>
+            </section>
+        </div>
+    </div>
+
+    {# ---------- Кнопка отправки (телефон) ---------- #}
+    <div class="fixed inset-x-0 bottom-[calc(72px_+_env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 px-4 py-2.5 backdrop-blur-xl lg:hidden">
+        <div class="flex items-center gap-3">
+            <div class="min-w-0 flex-1 leading-tight">
+                <div class="truncate text-sm font-extrabold text-ink" x-text="countLabel"></div>
+                <div class="truncate text-xs font-semibold text-ink-3" x-text="sendHint || audienceSummary"></div>
+            </div>
+            <button class="btn-primary min-h-[44px] shrink-0" :disabled="!canSend" @click="send()">
+                <i class="fa-solid" :class="sending ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>Отправить
+            </button>
         </div>
     </div>
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>
-document.addEventListener('alpine:init', () => {
-    Alpine.data('broadcast', () => ({
-        type: '',
-        message: '',
-        loading: false,
-        result: null,
-        
-        setType(selectedType) {
-            this.type = selectedType;
-            this.result = null;
+function broadcastPage() {
+    const params = new URLSearchParams(location.search);
+    const AUD = ["all", "unpaid", "group", "status"];
+    const pad = (n) => String(n).padStart(2, "0");
+    const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const TAG_ALIAS = { strong: "b", em: "i", ins: "u", strike: "s", del: "s" };
+
+    return {
+        audiences: [
+            { key: "all", title: "Все клиенты", desc: "Все, кто заполнил адрес в боте", icon: "fa-users", tone: "bg-primary-soft text-primary" },
+            { key: "unpaid", title: "Должники", desc: "Участники с неоплаченными заказами", icon: "fa-hourglass-half", tone: "bg-blush-soft text-blush-ink" },
+            { key: "group", title: "Группа", desc: "Участники заказов из группы", icon: "fa-layer-group", tone: "bg-aqua-soft text-aqua-ink" },
+            { key: "status", title: "По статусу", desc: "Участники заказов на этапе", icon: "fa-route", tone: "bg-star-soft text-star-ink" },
+        ],
+        templates: [
+            { title: "Напоминание об оплате", hint: "для должников", icon: "fa-credit-card", tone: "bg-blush-soft text-blush-ink", audience: "unpaid",
+              text: "💳 <b>Напоминание об оплате</b>\n\nЗдравствуйте! По вашему заказу ещё не поступила оплата. Пожалуйста, оплатите его в ближайшее время, чтобы мы отправили посылку дальше без задержек.\n\nЕсли вы уже оплатили — просто отправьте чек администратору 💙" },
+            { title: "Заказ приехал", hint: "посылка в Казахстане", icon: "fa-house-chimney", tone: "bg-mint-soft text-mint-ink",
+              text: "🏠 <b>Ваш заказ приехал в Казахстан!</b>\n\nМы получили посылку и скоро отправим её по вашему адресу. Следить за статусом можно прямо в боте.\n\nСпасибо, что выбираете SEABLUU 🫧" },
+            { title: "Задержка доставки", hint: "если что-то пошло не так", icon: "fa-clock", tone: "bg-star-soft text-star-ink",
+              text: "⏳ <b>Небольшая задержка</b>\n\nДоставка вашего заказа занимает чуть больше времени, чем мы планировали. Мы держим всё на контроле и сообщим, как только посылка двинется дальше.\n\nСпасибо за терпение 💙" },
+            { title: "Новый сбор", hint: "анонс разбора", icon: "fa-star", tone: "bg-aqua-soft text-aqua-ink", audience: "all",
+              text: "✨ <b>Открыт новый сбор!</b>\n\nМы запускаем новый разбор. Подробности и условия — в нашем канале.\n\nУспейте занять место 🫧" },
+        ],
+
+        audience: AUD.includes(params.get("audience")) ? params.get("audience") : (params.get("group_id") ? "group" : "all"),
+        groupId: params.get("group_id") || "",
+        status: SB.statuses.includes(params.get("status")) ? params.get("status") : "",
+        groups: [], groupsLoaded: false, groupsError: "",
+        count: null, counting: false, countError: "", _seq: 0,
+        message: "", MAX: 4000, mobileTab: "text", nowTime: "",
+        sending: false, job: null, jobError: "", _timer: null,
+
+        init() {
+            const d = new Date();
+            this.nowTime = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            this.refreshCount = debounce(() => this.loadCount(), 300);
+            this.$watch("audience", () => { this.syncUrl(); this.refreshCount(); });
+            this.$watch("groupId", () => { this.syncUrl(); this.refreshCount(); });
+            this.$watch("status", () => { this.syncUrl(); this.refreshCount(); });
+            this.loadGroups();
+            this.loadCount();
         },
-        
-        async sendBroadcast() {
-            this.loading = true;
-            this.result = null;
-            
-            try {
-                const url = this.type === 'unpaid' 
-                    ? '/admin/api/broadcast/unpaid' 
-                    : '/admin/api/broadcast/all';
-                
-                const response = await fetch(url, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        message: this.message
-                    })
-                });
-                
-                if (!response.ok) {
-                    const errorData = await response.json();
-                    throw new Error(errorData.detail || 'Ошибка сервера');
-                }
-                
-                const data = await response.json();
-                this.result = data.result;
-                
-                if (window.Alpine && Alpine.$data && Alpine.$data.pageUtils) {
-                    Alpine.$data.pageUtils.showNotification('Рассылка отправлена успешно', 'success');
-                }
-                
-            } catch (error) {
-                console.error('Error sending broadcast:', error);
-                if (window.Alpine && Alpine.$data && Alpine.$data.pageUtils) {
-                    Alpine.$data.pageUtils.showNotification('Ошибка при отправке рассылки: ' + error.message, 'error');
-                }
-            } finally {
-                this.loading = false;
+
+        // ---------- аудитория ----------
+        get audienceReady() {
+            if (this.audience === "group") return !!this.groupId;
+            if (this.audience === "status") return !!this.status;
+            return true;
+        },
+        get audienceSummary() {
+            if (this.audience === "group") {
+                const g = this.groups.find((x) => String(x.id) === this.groupId);
+                return g ? `Группа «${g.name}»` : "Группа не выбрана";
             }
-        }
-    }));
-});
+            if (this.audience === "status") return this.status ? statusInfo(this.status).short : "Статус не выбран";
+            return this.audiences.find((a) => a.key === this.audience).title;
+        },
+        get countLabel() {
+            if (!this.audienceReady) return this.audience === "group" ? "Выберите группу" : "Выберите статус";
+            if (this.count === null) return this.counting ? "Считаем…" : "—";
+            return `${this.count} ${plural(this.count, "получатель", "получателя", "получателей")}`;
+        },
+        syncUrl() {
+            const p = new URLSearchParams();
+            if (this.audience !== "all") p.set("audience", this.audience);
+            if (this.audience === "group" && this.groupId) p.set("group_id", this.groupId);
+            if (this.audience === "status" && this.status) p.set("status", this.status);
+            history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : ""));
+        },
+        async loadGroups() {
+            try {
+                const d = await api("/admin/api/groups");
+                this.groups = d.groups || [];
+            } catch (e) {
+                this.groupsError = e.status === 403 ? "Нет доступа к списку групп" : e.message;
+            } finally { this.groupsLoaded = true; }
+        },
+        async loadCount() {
+            const seq = ++this._seq;
+            if (!this.audienceReady) { this.count = null; this.countError = ""; this.counting = false; return; }
+            this.counting = true;
+            const p = new URLSearchParams({ audience: this.audience });
+            if (this.audience === "group") p.set("group_id", this.groupId);
+            if (this.audience === "status") p.set("status", this.status);
+            try {
+                const d = await api("/admin/api/broadcast/audience?" + p);
+                if (seq === this._seq) { this.count = d.count; this.countError = ""; }
+            } catch (e) {
+                if (seq === this._seq) { this.count = null; this.countError = e.message; }
+            } finally {
+                if (seq === this._seq) this.counting = false;
+            }
+        },
+
+        // ---------- текст ----------
+        get tooLong() { return this.message.length > this.MAX; },
+        wrap(open, close, placeholder = "текст") {
+            const ta = this.$refs.ta;
+            const s = ta.selectionStart, e = ta.selectionEnd;
+            const sel = this.message.slice(s, e) || placeholder;
+            this.message = this.message.slice(0, s) + open + sel + close + this.message.slice(e);
+            this.$nextTick(() => { ta.focus(); ta.setSelectionRange(s + open.length, s + open.length + sel.length); });
+        },
+        insertLink() {
+            const ta = this.$refs.ta;
+            const s = ta.selectionStart, e = ta.selectionEnd;
+            const sel = this.message.slice(s, e) || "текст ссылки";
+            const open = '<a href="">';
+            this.message = this.message.slice(0, s) + open + sel + "</a>" + this.message.slice(e);
+            // курсор — между кавычками href, чтобы сразу вставить адрес
+            this.$nextTick(() => { ta.focus(); ta.setSelectionRange(s + 9, s + 9); });
+        },
+        async useTemplate(t) {
+            if (this.message.trim() && this.message !== t.text) {
+                const ok = await confirmAction({ title: "Заменить текст?", message: "Текущий текст сообщения будет заменён шаблоном.", confirmText: "Заменить" });
+                if (!ok) return;
+            }
+            this.message = t.text;
+            if (t.audience && this.audience === "all" && t.audience !== "all") this.audience = t.audience;
+            this.$nextTick(() => this.$refs.ta && this.$refs.ta.focus());
+        },
+        async clearMessage() {
+            if (!(await confirmAction({ title: "Очистить текст?", confirmText: "Очистить" }))) return;
+            this.message = "";
+        },
+
+        // Превью: экранируем всё, затем возвращаем только теги, которые понимает Telegram.
+        get previewHtml() {
+            let h = escapeHtml(this.message);
+            h = h.replace(/&lt;(\/?)(b|strong|i|em|u|ins|s|strike|del|code)&gt;/gi,
+                (m, slash, tag) => `<${slash}${TAG_ALIAS[tag.toLowerCase()] || tag.toLowerCase()}>`);
+            h = h.replace(/&lt;a\s+href=(?:&quot;|&#39;)(.*?)(?:&quot;|&#39;)\s*&gt;/gi, (m, url) => {
+                const raw = url.replace(/&amp;/g, "&");
+                return /^(https?:\/\/|tg:\/\/)/i.test(raw) ? `<a href="${url}" target="_blank" rel="noopener noreferrer">` : "<a>";
+            });
+            h = h.replace(/&lt;\/a&gt;/gi, "</a>");
+            return h;
+        },
+        get hasStrayTags() { return this.previewHtml.includes("&lt;"); },
+
+        // ---------- отправка ----------
+        get jobRunning() { return !!(this.job && !this.job.done && !this.jobError); },
+        get canSend() {
+            return !!this.message.trim() && !this.tooLong && this.audienceReady && this.count > 0 && !this.sending && !this.jobRunning;
+        },
+        get sendLabel() {
+            if (this.sending) return "Запускаем…";
+            if (this.jobRunning) return "Идёт рассылка…";
+            return this.count ? `Отправить ${this.count} ${plural(this.count, "получателю", "получателям", "получателям")}` : "Отправить";
+        },
+        get sendHint() {
+            if (this.jobRunning) return "Дождитесь окончания текущей рассылки";
+            if (!this.audienceReady) return this.audience === "group" ? "Выберите группу" : "Выберите статус";
+            if (this.count === 0) return "В этой аудитории нет получателей";
+            if (!this.message.trim()) return "Напишите текст сообщения";
+            if (this.tooLong) return "Сократите текст";
+            return "";
+        },
+        async send() {
+            if (!this.canSend) return;
+            const n = this.count;
+            const ok = await confirmAction({
+                title: `Отправить ${n} ${plural(n, "получателю", "получателям", "получателям")}?`,
+                message: `Аудитория: ${this.audienceSummary}. Сообщение уйдёт от имени бота, отменить отправку нельзя.`,
+                confirmText: "Отправить",
+            });
+            if (!ok) return;
+            this.sending = true;
+            const body = { audience: this.audience, message: this.message };
+            if (this.audience === "group") body.group_id = Number(this.groupId);
+            if (this.audience === "status") body.status = this.status;
+            try {
+                const d = await api("/admin/api/broadcast/send", { method: "POST", body });
+                if (!d.job) { toast(d.message || "Получателей не найдено", "info"); return; }
+                this.job = d.job;
+                this.jobError = "";
+                toast(d.message || "Рассылка запущена");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                clearTimeout(this._timer);
+                this._timer = setTimeout(() => this.poll(), 1500);
+            } catch (e) { toastError(e); }
+            finally { this.sending = false; }
+        },
+        async poll() {
+            if (!this.job) return;
+            try {
+                const d = await api(`/admin/api/broadcast/jobs/${encodeURIComponent(this.job.id)}`);
+                this.job = d.job;
+            } catch (e) { this.jobError = e.message; return; }
+            if (!this.job.done) { this._timer = setTimeout(() => this.poll(), 1500); return; }
+            const j = this.job;
+            if (!j.failed) toast(`Рассылка завершена: доставлено ${j.sent}`);
+            else if (j.sent) toast(`Доставлено ${j.sent} из ${j.total}`, "info");
+            else toast(j.error ? `Рассылка не удалась: ${j.error}` : "Ни одно сообщение не доставлено", "error");
+        },
+        get jobPercent() {
+            const j = this.job;
+            if (!j) return 0;
+            if (!j.total) return 100;
+            return Math.min(100, Math.round(((j.sent + j.failed) / j.total) * 100));
+        },
+        closeJob() { clearTimeout(this._timer); this.job = null; this.jobError = ""; },
+    };
+}
 </script>
 {% endblock %}

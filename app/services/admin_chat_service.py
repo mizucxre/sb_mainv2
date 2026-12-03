@@ -16,13 +16,13 @@ class AdminChatService:
                     SELECT 
                         acm.id,
                         acm.user_id,
-                        au.username,
+                        COALESCE(au.username, 'Система') AS username,
                         acm.message,
                         acm.is_system,
                         acm.created_at,
                         au.avatar_url
                     FROM admin_chat_messages acm
-                    JOIN admin_users au ON acm.user_id = au.id
+                    LEFT JOIN admin_users au ON acm.user_id = au.id
                     ORDER BY acm.created_at DESC
                     LIMIT $1
                 ''', limit)
@@ -37,7 +37,7 @@ class AdminChatService:
                 
         except Exception as e:
             logger.error(f"Error getting chat messages: {e}")
-            return []
+            raise
     
     @staticmethod
     async def create_message(user_id: int, message: str) -> AdminChatMessage:

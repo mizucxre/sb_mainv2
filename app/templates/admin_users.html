@@ -1,268 +1,267 @@
 {% extends "base.html" %}
-
 {% block page_title %}Администраторы{% endblock %}
-
 {% block content %}
-<div x-data="adminUsers()" class="space-y-4 lg:space-y-6">
-    <!-- Header -->
-    <div class="glass-effect rounded-2xl p-4 lg:p-6">
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-3 lg:space-y-0">
-            <div>
-                <h1 class="text-lg lg:text-3xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">
-                    Администраторы
-                </h1>
-                <p class="text-gray-400 mt-1 text-sm lg:text-base">Управление доступом к панели администратора</p>
-            </div>
-            <a href="/admin/admin-users/new" class="btn-primary px-4 py-3 rounded-2xl font-medium text-sm lg:text-base text-center" data-touch-target>
-                <i class="fas fa-plus mr-2"></i>Добавить администратора
-            </a>
+<div x-data="adminUsersPage()" x-init="init()">
+
+    {# ---------- Заголовок ---------- #}
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Администраторы</h1>
+            <p class="page-subtitle">
+                <span x-show="!loading" x-text="summary"></span>
+                <span x-show="loading">Загружаем…</span>
+            </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            {% if can("roles.view") %}
+            <a href="/admin/roles" class="btn-secondary flex-1 sm:flex-none"><i class="fa-solid fa-key"></i>Роли</a>
+            {% endif %}
+            {% if can("admin_users.create") %}
+            <a href="/admin/admin-users/new" class="btn-primary flex-1 sm:flex-none"><i class="fa-solid fa-user-plus"></i>Добавить</a>
+            {% endif %}
         </div>
     </div>
 
-    <!-- Admin Users List -->
-    <div class="glass-effect rounded-2xl p-4 lg:p-6">
-        <!-- Header -->
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-3 lg:space-y-0 mb-4 lg:mb-6">
-            <h2 class="text-lg lg:text-xl font-semibold">Список администраторов</h2>
-            <div class="text-sm text-gray-400">
-                Всего: <span x-text="users.length" class="font-semibold text-white"></span>
+    {# ---------- Фильтры ---------- #}
+    <div class="card card-pad mb-4 space-y-3">
+        <div class="flex flex-col gap-3 sm:flex-row">
+            <div class="input-icon flex-1">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="search" class="input" placeholder="Логин или email…" x-model="f.search"
+                       autocapitalize="none" autocomplete="off" spellcheck="false">
             </div>
+            <select class="select sm:w-60" x-model="f.role" aria-label="Роль">
+                <option value="">Все роли</option>
+                <template x-for="r in roleNames" :key="r"><option :value="r" x-text="r" :selected="r === f.role"></option></template>
+            </select>
         </div>
-
-        <!-- Mobile Card View -->
-        <div class="lg:hidden space-y-3">
-            <template x-if="loading">
-                <div class="text-center py-8">
-                    <i class="fas fa-spinner fa-spin text-2xl text-gray-400 mb-2"></i>
-                    <p class="text-gray-400">Загрузка администраторов...</p>
-                </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <template x-for="s in statusFilters" :key="s.value">
+                <button type="button" class="chip min-h-[36px]" :class="f.status === s.value && 'active'" @click="f.status = s.value">
+                    <span x-text="s.label"></span>
+                    <span class="tabular opacity-70" x-text="s.count()"></span>
+                </button>
             </template>
-            
-            <template x-if="!loading && users.length === 0">
-                <div class="text-center py-8">
-                    <i class="fas fa-users text-2xl mb-2"></i>
-                    <p class="text-gray-400">Нет администраторов</p>
-                </div>
-            </template>
-            
-            <template x-for="user in users" :key="user.id">
-                <div class="bg-white/5 rounded-2xl p-4 border border-white/10 hover:border-white/20 transition-all duration-200">
-                    <!-- Header -->
-                    <div class="flex items-center space-x-3 mb-3">
-                        <template x-if="user.avatar_url">
-                            <img :src="user.avatar_url" :alt="user.username" class="w-10 h-10 rounded-full">
-                        </template>
-                        <template x-if="!user.avatar_url">
-                            <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                                <i class="fas fa-user text-white text-sm"></i>
-                            </div>
-                        </template>
-                        <div class="flex-1 min-w-0">
-                            <p class="font-medium truncate" x-text="user.username"></p>
-                            <p class="text-sm text-gray-400 truncate" x-text="user.email || 'Email не указан'"></p>
-                        </div>
-                    </div>
-                    
-                    <!-- Details -->
-                    <div class="space-y-2 text-sm mb-3">
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">Роль:</span>
-                            <span x-text="getRoleDisplayName(user.role_name || user.role)" 
-                                  :class="(user.role_name || user.role) === 'Супер-администратор' ? 'bg-gradient-to-r from-yellow-500 to-orange-500' : (user.role_name || user.role) === 'admin' ? 'bg-gradient-to-r from-blue-500 to-purple-500' : (user.role_name || user.role) === 'manager' ? 'bg-gradient-to-r from-green-500 to-teal-500' : 'bg-gradient-to-r from-gray-500 to-gray-600'"
-                                  class="px-2 py-1 rounded-full text-xs font-medium text-white"></span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">Статус:</span>
-                            <span x-text="user.is_active ? 'Активен' : 'Неактивен'" 
-                                  :class="user.is_active ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'"
-                                  class="px-2 py-1 rounded-full text-xs font-medium"></span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">Последний вход:</span>
-                            <span class="text-gray-400 text-xs" x-text="formatDate(user.last_login)"></span>
-                        </div>
-                    </div>
-                    
-                    <!-- Actions -->
-                    <div class="flex justify-center space-x-2 pt-3 border-t border-white/10">
-                        <a :href="`/admin/admin-users/${user.id}/edit`" 
-                           class="flex-1 p-2 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded-xl transition-all duration-200 text-center"
-                           data-touch-target>
-                            <i class="fas fa-edit"></i>
-                            <span class="text-xs block mt-1">Редактировать</span>
-                        </a>
-                        <button @click="deleteUser(user)" 
-                                class="flex-1 p-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-xl transition-all duration-200 text-center"
-                                data-touch-target>
-                            <i class="fas fa-trash"></i>
-                            <span class="text-xs block mt-1">Удалить</span>
-                        </button>
-                    </div>
-                </div>
-            </template>
+            <button type="button" class="btn-ghost btn-sm ml-auto" x-show="activeFilters" x-cloak @click="resetFilters()">
+                <i class="fa-solid fa-rotate-left"></i>Сбросить
+            </button>
         </div>
+    </div>
 
-        <!-- Desktop Table View -->
-        <div class="hidden lg:block">
-            <div class="overflow-x-auto">
-                <table class="w-full">
-                    <thead>
-                        <tr class="border-b border-white/10">
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Пользователь</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Роль</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Статус</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Последний вход</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Действия</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <template x-if="loading">
-                            <tr>
-                                <td colspan="5" class="py-8 text-center text-gray-400">
-                                    <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
-                                    <p>Загрузка администраторов...</p>
-                                </td>
-                            </tr>
-                        </template>
-                        
-                        <template x-if="!loading && users.length === 0">
-                            <tr>
-                                <td colspan="5" class="py-8 text-center text-gray-400">
-                                    <i class="fas fa-users text-4xl mb-2 opacity-50"></i>
-                                    <div>Нет администраторов</div>
-                                </td>
-                            </tr>
-                        </template>
-                        
-                        <template x-for="user in users" :key="user.id">
-                            <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
-                                <td class="py-4 px-4">
-                                    <div class="flex items-center space-x-3">
-                                        <template x-if="user.avatar_url">
-                                            <img :src="user.avatar_url" :alt="user.username" class="w-10 h-10 rounded-full">
-                                        </template>
-                                        <template x-if="!user.avatar_url">
-                                            <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                                                <i class="fas fa-user text-white"></i>
-                                            </div>
-                                        </template>
-                                        <div>
-                                            <div class="font-medium" x-text="user.username"></div>
-                                            <div class="text-sm text-gray-400" x-text="user.email || 'Email не указан'"></div>
+    {# ---------- Список ---------- #}
+    <div class="card overflow-hidden">
+        {# десктоп-таблица #}
+        <div class="table-wrap hidden md:block">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Администратор</th>
+                        <th>Роль</th>
+                        <th>Статус</th>
+                        <th>Последний вход</th>
+                        <th>Создан</th>
+                        <th class="w-36 text-right">Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template x-if="loading">
+                        <template x-for="i in 4"><tr><td colspan="6"><div class="skeleton h-10"></div></td></tr></template>
+                    </template>
+                    <template x-for="u in filtered" :key="u.id">
+                        <tr :class="!u.is_active && 'opacity-70'">
+                            <td>
+                                <div class="flex items-center gap-3">
+                                    <span class="avatar h-10 w-10 text-sm">
+                                        <template x-if="u.avatar_url && !broken[u.id]"><img :src="u.avatar_url" alt="" referrerpolicy="no-referrer" @error="broken[u.id] = true"></template>
+                                        <template x-if="!u.avatar_url || broken[u.id]"><span x-text="initials(u.username)"></span></template>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-2 font-extrabold">
+                                            <span class="truncate" x-text="u.username"></span>
+                                            <span class="badge badge-sea" x-show="u.id === meId">Это вы</span>
                                         </div>
+                                        <div class="truncate text-xs text-ink-3" x-text="u.email || 'email не указан'"></div>
                                     </div>
-                                </td>
-                                <td class="py-4 px-4">
-                                    <span x-text="getRoleDisplayName(user.role_name || user.role)" 
-                                          :class="(user.role_name || user.role) === 'Супер-администратор' ? 'bg-gradient-to-r from-yellow-500 to-orange-500' : (user.role_name || user.role) === 'admin' ? 'bg-gradient-to-r from-blue-500 to-purple-500' : (user.role_name || user.role) === 'manager' ? 'bg-gradient-to-r from-green-500 to-teal-500' : 'bg-gradient-to-r from-gray-500 to-gray-600'"
-                                          class="px-3 py-1 rounded-full text-xs font-medium text-white"></span>
-                                </td>
-                                <td class="py-4 px-4">
-                                    <span x-text="user.is_active ? 'Активен' : 'Неактивен'" 
-                                          :class="user.is_active ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'"
-                                          class="px-3 py-1 rounded-full text-xs font-medium"></span>
-                                </td>
-                                <td class="py-4 px-4 text-gray-300" x-text="formatDate(user.last_login)"></td>
-                                <td class="py-4 px-4">
-                                    <div class="flex items-center space-x-2">
-                                        <a :href="`/admin/admin-users/${user.id}/edit`" class="text-blue-400 hover:text-blue-300 p-2 rounded-2xl hover:bg-white/5 transition-colors" data-touch-target>
-                                            <i class="fas fa-edit"></i>
-                                        </a>
-                                        <button @click="deleteUser(user)" class="text-red-400 hover:text-red-300 p-2 rounded-2xl hover:bg-white/5 transition-colors" data-touch-target>
-                                            <i class="fas fa-trash"></i>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge" :class="roleBadge(u)">
+                                    <i class="fa-solid" :class="isSuper(u) ? 'fa-crown' : 'fa-key'"></i>
+                                    <span x-text="u.role_name"></span>
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge" :class="u.is_active ? 'badge-success' : 'badge-neutral'">
+                                    <span class="dot"></span><span x-text="u.is_active ? 'Активен' : 'Отключён'"></span>
+                                </span>
+                            </td>
+                            <td class="whitespace-nowrap text-ink-2">
+                                <span x-text="u.last_login ? timeAgo(u.last_login) : 'ещё не входил'" :title="fmtDateTime(u.last_login)"></span>
+                            </td>
+                            <td class="whitespace-nowrap text-ink-2" x-text="fmtDate(u.created_at)"></td>
+                            <td class="text-right">
+                                <div class="flex justify-end gap-1" x-show="canManage(u)">
+                                    {% if can("admin_users.edit") %}
+                                    <a :href="`/admin/admin-users/${u.id}/edit`" class="btn-icon btn-ghost btn-sm" title="Редактировать" aria-label="Редактировать"><i class="fa-solid fa-pen"></i></a>
+                                    <button type="button" class="btn-icon btn-ghost btn-sm" :title="u.is_active ? 'Отключить' : 'Включить'" :aria-label="u.is_active ? 'Отключить' : 'Включить'"
+                                            x-show="u.id !== meId" :disabled="busyId === u.id" @click="toggleActive(u)">
+                                        <i class="fa-solid" :class="u.is_active ? 'fa-user-slash' : 'fa-user-check'"></i>
+                                    </button>
+                                    {% endif %}
+                                    {% if can("admin_users.delete") %}
+                                    <button type="button" class="btn-icon btn-ghost btn-sm hover:!text-danger" title="Удалить" aria-label="Удалить"
+                                            x-show="u.id !== meId" :disabled="busyId === u.id" @click="remove(u)">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
         </div>
+
+        {# мобильные карточки #}
+        <div class="md:hidden">
+            <template x-if="loading"><div class="space-y-3 p-4"><template x-for="i in 4"><div class="skeleton h-24"></div></template></div></template>
+            <template x-for="u in filtered" :key="u.id">
+                <div class="border-b border-line/70 px-4 py-4 last:border-b-0">
+                    <div class="flex items-start gap-3" :class="!u.is_active && 'opacity-70'">
+                        <span class="avatar h-12 w-12 text-base">
+                            <template x-if="u.avatar_url && !broken[u.id]"><img :src="u.avatar_url" alt="" referrerpolicy="no-referrer" @error="broken[u.id] = true"></template>
+                            <template x-if="!u.avatar_url || broken[u.id]"><span x-text="initials(u.username)"></span></template>
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <span class="truncate font-extrabold" x-text="u.username"></span>
+                                <span class="badge badge-sea shrink-0" x-show="u.id === meId">Вы</span>
+                            </div>
+                            <div class="truncate text-sm text-ink-3" x-text="u.email || 'email не указан'"></div>
+                            <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                                <span class="badge" :class="roleBadge(u)">
+                                    <i class="fa-solid" :class="isSuper(u) ? 'fa-crown' : 'fa-key'"></i>
+                                    <span x-text="u.role_name"></span>
+                                </span>
+                                <span class="badge" :class="u.is_active ? 'badge-success' : 'badge-neutral'">
+                                    <span class="dot"></span><span x-text="u.is_active ? 'Активен' : 'Отключён'"></span>
+                                </span>
+                            </div>
+                            <div class="mt-2 text-xs text-ink-3">
+                                Вход: <span class="font-bold text-ink-2" x-text="u.last_login ? timeAgo(u.last_login) : 'ещё не входил'"></span>
+                                · создан <span x-text="fmtDate(u.created_at)"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3 flex gap-2" x-show="canManage(u)">
+                        {% if can("admin_users.edit") %}
+                        <a :href="`/admin/admin-users/${u.id}/edit`" class="btn-secondary min-h-[44px] flex-1"><i class="fa-solid fa-pen"></i>Изменить</a>
+                        <button type="button" class="btn-secondary min-h-[44px] flex-1" x-show="u.id !== meId" :disabled="busyId === u.id" @click="toggleActive(u)">
+                            <i class="fa-solid" :class="u.is_active ? 'fa-user-slash' : 'fa-user-check'"></i>
+                            <span x-text="u.is_active ? 'Отключить' : 'Включить'"></span>
+                        </button>
+                        {% endif %}
+                        {% if can("admin_users.delete") %}
+                        <button type="button" class="btn-danger-soft btn-icon min-h-[44px] w-11" x-show="u.id !== meId" :disabled="busyId === u.id" @click="remove(u)" aria-label="Удалить">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                        {% endif %}
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        {# пусто #}
+        <template x-if="!loading && !filtered.length">
+            <div class="empty-state">
+                <img src="/admin/static/img/jelly.webp" alt="">
+                <h3 x-text="activeFilters ? 'Никого не нашлось' : 'Администраторов пока нет'"></h3>
+                <p x-text="activeFilters ? 'Попробуйте изменить поиск или фильтры.' : 'Добавьте первого коллегу в команду.'"></p>
+                <button type="button" class="btn-secondary mt-4" x-show="activeFilters" @click="resetFilters()">Сбросить фильтры</button>
+            </div>
+        </template>
     </div>
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>
-document.addEventListener('alpine:init', () => {
-    Alpine.data('adminUsers', () => ({
-        users: [],
-        loading: true,
-        
-        async init() {
-            await this.loadUsers();
+function adminUsersPage() {
+    const SUPER_ROLE = {{ super_admin_role | tojson }};
+    return {
+        users: [], loading: true, busyId: null, broken: {},
+        meId: {{ current_admin.user_id | tojson }},
+        meSuper: {{ current_admin.is_super | tojson }},
+        f: { search: "", role: "", status: "" },
+
+        get statusFilters() {
+            return [
+                { value: "", label: "Все", count: () => this.users.length },
+                { value: "active", label: "Активные", count: () => this.users.filter((u) => u.is_active).length },
+                { value: "disabled", label: "Отключённые", count: () => this.users.filter((u) => !u.is_active).length },
+            ];
         },
-        
-        async loadUsers() {
-            try {
-                const response = await fetch('/admin/api/admin/users');
-                if (!response.ok) throw new Error('Ошибка загрузки данных');
-                const data = await response.json();
-                this.users = data.users || [];
-            } catch (error) {
-                console.error('Ошибка загрузки администраторов:', error);
-                this.showNotification('Ошибка загрузки списка администраторов', 'error');
-            } finally {
-                this.loading = false;
-            }
+        get roleNames() { return [...new Set(this.users.map((u) => u.role_name))].sort((a, b) => a.localeCompare(b, "ru")); },
+        get activeFilters() { return Object.values(this.f).some(Boolean); },
+        get filtered() {
+            const q = this.f.search.trim().toLowerCase();
+            return this.users.filter((u) =>
+                (!q || u.username.toLowerCase().includes(q) || (u.email || "").toLowerCase().includes(q)) &&
+                (!this.f.role || u.role_name === this.f.role) &&
+                (!this.f.status || (this.f.status === "active") === !!u.is_active));
         },
-        
-        async deleteUser(user) {
-            if (!confirm(`Вы уверены, что хотите удалить администратора ${user.username}?`)) {
-                return;
-            }
-            
-            try {
-                const response = await fetch(`/admin/api/admin/users/${user.id}`, {
-                    method: 'DELETE'
+        get summary() {
+            const n = this.users.length, a = this.users.filter((u) => u.is_active).length;
+            return `${n} ${plural(n, "администратор", "администратора", "администраторов")} · ${a} ${plural(a, "активен", "активны", "активны")}`;
+        },
+
+        init() { this.load(); },
+        async load() {
+            this.loading = true;
+            try { this.users = (await api("/admin/api/admin/users")).users; }
+            catch (e) { toastError(e); }
+            finally { this.loading = false; }
+        },
+        resetFilters() { this.f = { search: "", role: "", status: "" }; },
+        isSuper(u) { return u.role_name === SUPER_ROLE; },
+        roleBadge(u) { return this.isSuper(u) ? "badge-warn" : (u.role_id ? "badge-info" : "badge-neutral"); },
+        // Супер-администратора может менять только супер-администратор
+        canManage(u) { return this.meSuper || !this.isSuper(u); },
+
+        async toggleActive(u) {
+            const turnOff = u.is_active;
+            if (turnOff) {
+                const ok = await confirmAction({
+                    title: `Отключить ${u.username}?`,
+                    message: "Он не сможет войти в админку, пока его снова не включат. Данные сохранятся.",
+                    confirmText: "Отключить",
                 });
-                
-                if (!response.ok) {
-                    const errorData = await response.json();
-                    throw new Error(errorData.detail || 'Ошибка удаления');
-                }
-                
-                const data = await response.json();
-                this.showNotification(data.message || 'Администратор удален', 'success');
-                await this.loadUsers();
-            } catch (error) {
-                console.error('Ошибка удаления администратора:', error);
-                this.showNotification(error.message, 'error');
+                if (!ok) return;
             }
-        },
-        
-        getRoleDisplayName(roleName) {
-            const roleNames = {
-                'Супер-администратор': 'Супер-админ',
-                'admin': 'Администратор',
-                'manager': 'Менеджер',
-                'viewer': 'Наблюдатель'
-            };
-            return roleNames[roleName] || roleName;
-        },
-        
-        formatDate(dateString) {
-            if (!dateString) return 'Никогда';
+            this.busyId = u.id;
             try {
-                const date = new Date(dateString);
-                return date.toLocaleDateString('ru-RU', {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                });
-            } catch (e) {
-                return 'Неизвестно';
-            }
+                await api(`/admin/api/admin/users/${u.id}`, { method: "PUT", body: { is_active: !turnOff } });
+                u.is_active = !turnOff;
+                toast(turnOff ? "Администратор отключён" : "Администратор снова активен");
+            } catch (e) { toastError(e); }
+            finally { this.busyId = null; }
         },
-        
-        showNotification(message, type = 'info') {
-            if (window.Alpine && Alpine.$data && Alpine.$data.pageUtils) {
-                Alpine.$data.pageUtils.showNotification(message, type);
-            } else {
-                alert(message);
-            }
-        }
-    }));
-});
+        async remove(u) {
+            const ok = await confirmAction({
+                title: `Удалить ${u.username}?`,
+                message: "Учётная запись будет удалена навсегда. Если нужно временно закрыть доступ — лучше отключите её.",
+                confirmText: "Удалить", danger: true,
+            });
+            if (!ok) return;
+            this.busyId = u.id;
+            try {
+                await api(`/admin/api/admin/users/${u.id}`, { method: "DELETE" });
+                this.users = this.users.filter((x) => x.id !== u.id);
+                toast("Администратор удалён");
+            } catch (e) { toastError(e); }
+            finally { this.busyId = null; }
+        },
+    };
+}
 </script>
 {% endblock %}

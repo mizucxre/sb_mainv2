@@ -1,0 +1,17 @@
+{% extends "base.html" if current_admin else "bare.html" %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="card mx-auto mt-6 max-w-lg">
+    <div class="empty-state">
+        <img src="/admin/static/img/jelly.webp" alt="">
+        <div class="badge badge-pink mb-3">Ошибка {{ code }}</div>
+        <h3 class="!text-xl">{{ title }}</h3>
+        {% if message %}<p>{{ message }}</p>{% endif %}
+        {% if code == 403 %}<p>Если доступ нужен для работы — попросите супер-администратора добавить право вашей роли.</p>{% endif %}
+        <div class="mt-6 flex gap-2">
+            <a href="javascript:history.back()" class="btn-secondary"><i class="fa-solid fa-arrow-left"></i>Назад</a>
+            <a href="/admin/" class="btn-primary"><i class="fa-solid fa-house"></i>На главную</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

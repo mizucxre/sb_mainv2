@@ -1,484 +1,387 @@
 {% extends "base.html" %}
-
 {% block page_title %}Участники{% endblock %}
-
 {% block content %}
-<div x-data="participants()" class="space-y-4 lg:space-y-6">
-    <!-- Filters -->
-    <div class="glass-effect rounded-2xl p-4 lg:p-6">
-        <div class="responsive-grid gap-3 lg:gap-4">
-            <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Заказ</label>
-                <select x-model="filters.order_id" @change="applyFilters()"
-                    class="custom-select w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                    data-touch-target>
-                    <option value="">Все заказы</option>
-                    <template x-for="order in orders" :key="order.order_id">
-                        <option :value="order.order_id" x-text="order.order_id"></option>
-                    </template>
-                </select>
-            </div>
+{% set can_edit = can("participants.edit") %}
+<div x-data="participantsPage()" x-init="init()">
 
-            <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Группа</label>
-                <select x-model="filters.group_id" @change="applyFilters()"
-                    class="custom-select w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                    data-touch-target>
+    {# ---------- Заголовок ---------- #}
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Участники разборов</h1>
+            <p class="page-subtitle">
+                <span x-show="!loading || total" x-text="`${total} ${plural(total, 'участник', 'участника', 'участников')}` + (filterActive ? ' по фильтру' : '')"></span>
+                <span x-show="loading && !total">Загружаем…</span>
+            </p>
+        </div>
+        {% if can("broadcast.send") %}
+        <a href="/admin/broadcast?audience=unpaid" class="btn-secondary"><i class="fa-solid fa-paper-plane"></i>Рассылка всем неоплатившим</a>
+        {% endif %}
+    </div>
+
+    {# ---------- Сводка ---------- #}
+    <section class="mb-4 grid grid-cols-3 gap-2 sm:gap-4">
+        <button class="stat !p-3 text-left transition hover:shadow-pop sm:!p-5" :class="f.paid === '' && 'ring-2 ring-ocean-300'" @click="setPaid('')">
+            <div class="stat-label truncate">Всего</div>
+            <div class="stat-value !text-2xl sm:!text-3xl" x-text="summary ? summary.total : '—'"></div>
+            <div class="mt-1 hidden text-xs font-semibold text-ink-3 sm:block">во всех заказах</div>
+        </button>
+        <button class="stat !p-3 text-left transition hover:shadow-pop sm:!p-5" :class="f.paid === 'true' && 'ring-2 ring-mint'" @click="setPaid('true')">
+            <div class="stat-label truncate">Оплатили</div>
+            <div class="stat-value !text-2xl text-mint-ink sm:!text-3xl" x-text="summary ? summary.paid : '—'"></div>
+            <div class="mt-1 hidden text-xs font-semibold text-ink-3 sm:block" x-text="summary ? `${paidPercent}% участников` : ''"></div>
+        </button>
+        <button class="stat !p-3 text-left transition hover:shadow-pop sm:!p-5" :class="f.paid === 'false' && 'ring-2 ring-blush'" @click="setPaid('false')">
+            <div class="stat-label truncate">Ждут оплаты</div>
+            <div class="stat-value !text-2xl text-blush-ink sm:!text-3xl" x-text="summary ? summary.unpaid : '—'"></div>
+            <div class="mt-1 hidden text-xs font-semibold text-ink-3 sm:block">можно напомнить</div>
+        </button>
+    </section>
+
+    {# ---------- Фильтры ---------- #}
+    <div class="card card-pad mb-4 space-y-3">
+        <div class="tabs" role="tablist">
+            <template x-for="t in paidTabs" :key="t.value">
+                <button class="tab flex-1 min-h-[40px]" :class="f.paid === t.value && 'active'" role="tab" :aria-selected="f.paid === t.value" @click="setPaid(t.value)" x-text="t.label"></button>
+            </template>
+        </div>
+        <div class="flex flex-col gap-3 lg:flex-row">
+            <div class="flex gap-2 lg:flex-1">
+                <div class="input-icon flex-1">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="search" class="input" placeholder="@username или номер заказа…"
+                           enterkeyhint="search" autocapitalize="none" autocomplete="off" spellcheck="false"
+                           x-model="f.search" @input="debouncedReload()" @keydown.enter="$event.target.blur()">
+                </div>
+                <button class="btn-secondary btn-icon relative md:hidden" @click="showFilters = !showFilters" :aria-expanded="showFilters" aria-label="Фильтры">
+                    <i class="fa-solid fa-sliders"></i>
+                    <span class="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-blush px-1 text-[11px] font-black text-white"
+                          x-show="filterCount" x-text="filterCount"></span>
+                </button>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:!grid lg:w-[460px]" x-show="showFilters" x-transition.opacity>
+                <select class="select" x-model="f.group_id" @change="reload()" aria-label="Группа">
                     <option value="">Все группы</option>
-                    <template x-for="group in groups" :key="group.id">
-                        <option :value="group.id" x-text="group.name"></option>
+                    <template x-for="g in groups" :key="g.id"><option :value="String(g.id)" x-text="g.name" :selected="String(g.id) === f.group_id"></option></template>
+                </select>
+                <div class="relative">
+                    <input type="text" class="input pr-11" placeholder="Точный номер заказа" list="participants-orders"
+                           enterkeyhint="search" autocapitalize="characters" autocomplete="off" spellcheck="false"
+                           x-model="f.order_id" @change="reload()" @keydown.enter="$event.target.blur()" aria-label="Заказ">
+                    <button class="absolute right-0 top-0 flex h-full w-11 items-center justify-center text-ink-3 hover:text-ink"
+                            x-show="f.order_id" @click="f.order_id = ''; reload()" aria-label="Очистить заказ"><i class="fa-solid fa-xmark"></i></button>
+                    <datalist id="participants-orders">
+                        <template x-for="id in orderIds" :key="id"><option :value="id"></option></template>
+                    </datalist>
+                </div>
+            </div>
+        </div>
+        <div class="flex justify-end" x-show="filterActive" x-cloak>
+            <button class="btn-ghost btn-sm min-h-[40px]" @click="resetFilters()"><i class="fa-solid fa-rotate-left"></i>Сбросить фильтры</button>
+        </div>
+    </div>
+
+    {# ---------- Список ---------- #}
+    <div class="card overflow-hidden">
+        {% if can_edit %}
+        <div class="flex items-center justify-between gap-2 border-b border-line px-4 py-2 md:hidden" x-show="unpaidOnPage.length">
+            <span class="text-xs font-bold text-ink-3" x-text="`${unpaidOnPage.length} не оплатили на странице`"></span>
+            <button class="btn-ghost btn-sm min-h-[40px]" @click="toggleAll(!allSelected)" x-text="allSelected ? 'Снять выбор' : 'Выбрать их'"></button>
+        </div>
+        {% endif %}
+
+        {# десктоп #}
+        <div class="table-wrap hidden md:block">
+            <table class="table">
+                <thead>
+                    <tr>
+                        {% if can_edit %}
+                        <th class="w-10"><input type="checkbox" class="checkbox" :checked="allSelected" :disabled="!unpaidOnPage.length" @change="toggleAll($event.target.checked)" aria-label="Выбрать всех неоплативших" title="Выбрать всех неоплативших на странице"></th>
+                        {% endif %}
+                        <th>Участник</th>
+                        <th>Заказ</th>
+                        <th>Оплата</th>
+                        <th>Добавлен</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template x-if="loading && !rows.length">
+                        <template x-for="i in 6"><tr><td colspan="5"><div class="skeleton h-9"></div></td></tr></template>
                     </template>
-                </select>
-            </div>
-
-            <div>
-                <label class="block text-sm font-medium text-gray-400 mb-2">Статус оплаты</label>
-                <select x-model="filters.paid" @change="applyFilters()"
-                    class="custom-select w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                    data-touch-target>
-                    <option value="">Все</option>
-                    <option value="true">Оплачено</option>
-                    <option value="false">Не оплачено</option>
-                </select>
-            </div>
-
-            <div class="lg:col-span-2">
-                <label class="block text-sm font-medium text-gray-400 mb-2">Поиск</label>
-                <input type="text" x-model="filters.search" @input="applyFilters()" placeholder="Username..."
-                    class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
-                    data-touch-target>
-            </div>
-        </div>
-    </div>
-
-    <!-- Participants -->
-    <div class="glass-effect rounded-2xl p-4 lg:p-6">
-        <!-- Header -->
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-3 lg:space-y-0 mb-4 lg:mb-6">
-            <div>
-                <h3 class="text-lg lg:text-xl font-semibold">Список участников</h3>
-                <div class="text-gray-400 text-sm mt-1">
-                    Показано <span x-text="filteredParticipants.length" class="font-semibold text-white"></span> из
-                    <span x-text="totalParticipants" class="font-semibold text-white"></span> участников
-                </div>
-            </div>
-
-            <div class="flex flex-col lg:flex-row space-y-2 lg:space-y-0 lg:space-x-3">
-                <button @click="exportParticipants()"
-                    class="px-4 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all duration-200 text-sm lg:text-base text-center"
-                    data-touch-target>
-                    <i class="fas fa-download mr-2"></i>Экспорт
-                </button>
-                <button @click="broadcastUnpaid()"
-                    class="px-4 py-3 rounded-2xl bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-400 border border-yellow-500/30 hover:border-yellow-500/50 transition-all duration-200 text-sm lg:text-base text-center"
-                    data-touch-target>
-                    <i class="fas fa-bullhorn mr-2"></i>Уведомить
-                </button>
-            </div>
-        </div>
-
-        <!-- Loading State -->
-        <div x-show="loading" class="text-center py-8">
-            <i class="fas fa-spinner fa-spin text-blue-500 text-2xl mb-2"></i>
-            <p class="text-gray-400">Загрузка участников...</p>
-        </div>
-
-        <!-- Mobile Card View -->
-        <div class="lg:hidden space-y-3">
-            <template x-if="!loading && filteredParticipants.length === 0">
-                <div class="text-center py-8">
-                    <i class="fas fa-users text-gray-500 text-3xl mb-2"></i>
-                    <p class="text-gray-400">Участники не найдены</p>
-                    <p class="text-gray-500 text-sm mt-1">Попробуйте изменить параметры фильтрации</p>
-                </div>
-            </template>
-
-            <template x-for="participant in filteredParticipants"
-                :key="`${participant.order_id}-${participant.username}`">
-                <div
-                    class="bg-white/5 rounded-2xl p-4 border border-white/10 hover:border-white/20 transition-all duration-200">
-
-                    <!-- Header -->
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center space-x-3">
-                            <div
-                                class="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                                <i class="fas fa-user text-white text-xs"></i>
-                            </div>
-                            <div>
-                                <span class="font-medium text-sm" x-text="'@' + participant.username"></span>
-                                <div class="text-gray-400 text-xs" x-text="participant.order_id"></div>
-                            </div>
-                        </div>
-
-                        <button @click="togglePayment(participant)"
-                            class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium transition-all duration-200"
-                            :class="participant.paid ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30' : 'bg-red-500/20 text-red-400 hover:bg-red-500/30'"
-                            data-touch-target>
-                            <i class="fas fa-credit-card mr-1"></i>
-                            <span x-text="participant.paid ? 'Оплачено' : 'Не оплачено'"></span>
-                        </button>
-                    </div>
-
-                    <!-- Details -->
-                    <div class="space-y-2 text-sm">
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">Дата:</span>
-                            <span class="text-gray-400 text-xs" x-text="formatDate(participant.updated_at)"></span>
-                        </div>
-                    </div>
-
-                    <!-- Actions -->
-                    <div class="flex justify-center space-x-2 mt-3 pt-3 border-t border-white/10">
-                        <button @click="sendReminder(participant)"
-                            class="flex-1 p-2 text-yellow-400 hover:text-yellow-300 hover:bg-yellow-500/10 rounded-xl transition-all duration-200 text-center"
-                            data-touch-target>
-                            <i class="fas fa-bell"></i>
-                            <span class="text-xs block mt-1">Напомнить</span>
-                        </button>
-                    </div>
-                </div>
-            </template>
-        </div>
-
-        <!-- Desktop Table View -->
-        <div class="hidden lg:block">
-            <div x-show="!loading && filteredParticipants.length > 0" class="mobile-table-container touch-scroll">
-                <table class="mobile-table">
-                    <thead>
-                        <tr class="border-b border-white/10">
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Username</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Заказ</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Статус оплаты</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Дата</th>
-                            <th class="text-left py-4 px-4 text-gray-400 font-medium">Действия</th>
+                    <template x-for="p in rows" :key="key(p)">
+                        <tr :class="selected.includes(key(p)) && 'is-selected'">
+                            {% if can_edit %}
+                            <td><input type="checkbox" class="checkbox" x-show="!p.paid" :value="key(p)" x-model="selected" :aria-label="'Выбрать @' + p.username"></td>
+                            {% endif %}
+                            <td>
+                                <a :href="`https://t.me/${p.username}`" target="_blank" rel="noopener" class="flex items-center gap-2.5 hover:text-primary">
+                                    <span class="avatar h-8 w-8 text-xs" x-text="initials(p.username)"></span>
+                                    <span class="font-extrabold" x-text="'@' + p.username"></span>
+                                </a>
+                            </td>
+                            <td><a :href="`/admin/orders/${encodeURIComponent(p.order_id)}`" class="mono font-bold text-primary hover:underline" x-text="p.order_id"></a></td>
+                            <td>
+                                {% if can_edit %}
+                                <button class="badge min-h-[30px] cursor-pointer px-3 transition hover:brightness-95" :class="p.paid ? 'badge-success' : 'badge-pink'"
+                                        :disabled="p._busy" @click="togglePaid(p)" :title="p.paid ? 'Отметить как неоплаченное' : 'Отметить как оплаченное'">
+                                    <i class="fa-solid" :class="p._busy ? 'fa-spinner fa-spin' : (p.paid ? 'fa-check' : 'fa-clock')"></i>
+                                    <span x-text="p.paid ? 'Оплачено' : 'Не оплачено'"></span>
+                                </button>
+                                {% else %}
+                                <span class="badge" :class="p.paid ? 'badge-success' : 'badge-pink'"><i class="fa-solid" :class="p.paid ? 'fa-check' : 'fa-clock'"></i><span x-text="p.paid ? 'Оплачено' : 'Не оплачено'"></span></span>
+                                {% endif %}
+                            </td>
+                            <td class="whitespace-nowrap text-ink-2"><span x-text="fmtDate(p.created_at)" :title="'Изменён ' + fmtDateTime(p.updated_at)"></span></td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        <template x-for="participant in filteredParticipants"
-                            :key="`${participant.order_id}-${participant.username}`">
-                            <tr class="border-b border-white/5 hover:bg-white/5 transition-colors duration-200">
-                                <td class="py-4 px-4">
-                                    <div class="flex items-center space-x-3">
-                                        <div
-                                            class="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                                            <i class="fas fa-user text-white text-xs"></i>
-                                        </div>
-                                        <span class="font-medium" x-text="'@' + participant.username"></span>
-                                    </div>
-                                </td>
+                    </template>
+                </tbody>
+            </table>
+        </div>
 
-                                <td class="py-4 px-4">
-                                    <span class="font-mono font-semibold" x-text="participant.order_id"></span>
-                                </td>
+        {# мобильные карточки #}
+        <div class="md:hidden">
+            <template x-if="loading && !rows.length"><div class="space-y-3 p-4"><template x-for="i in 5"><div class="skeleton h-16"></div></template></div></template>
+            <template x-for="p in rows" :key="key(p)">
+                <div class="list-row items-center" :class="selected.includes(key(p)) && 'is-selected-row'">
+                    {% if can_edit %}
+                    <label class="-my-3 -ml-3 flex h-11 w-11 shrink-0 items-center justify-center" :class="p.paid && 'invisible'">
+                        <input type="checkbox" class="checkbox" :value="key(p)" x-model="selected" :disabled="p.paid" :aria-label="'Выбрать @' + p.username">
+                    </label>
+                    {% endif %}
+                    <div class="min-w-0 flex-1">
+                        <a :href="`https://t.me/${p.username}`" target="_blank" rel="noopener" class="block truncate font-extrabold hover:text-primary" x-text="'@' + p.username"></a>
+                        <div class="mt-0.5 flex items-center gap-2 text-xs text-ink-3">
+                            <a :href="`/admin/orders/${encodeURIComponent(p.order_id)}`" class="mono -my-2 py-2 font-bold text-primary" x-text="p.order_id"></a>
+                            <span>·</span>
+                            <span x-text="fmtDate(p.created_at)"></span>
+                        </div>
+                    </div>
+                    {% if can_edit %}
+                    <button class="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold transition active:scale-95"
+                            :class="p.paid ? 'bg-mint-soft text-mint-ink' : 'bg-blush-soft text-blush-ink'"
+                            :disabled="p._busy" @click="togglePaid(p)" :aria-label="p.paid ? 'Оплачено, отметить как неоплаченное' : 'Не оплачено, отметить как оплаченное'">
+                        <i class="fa-solid" :class="p._busy ? 'fa-spinner fa-spin' : (p.paid ? 'fa-check' : 'fa-clock')"></i>
+                        <span x-text="p.paid ? 'Оплачено' : 'Не оплачено'"></span>
+                    </button>
+                    {% else %}
+                    <span class="badge shrink-0" :class="p.paid ? 'badge-success' : 'badge-pink'" x-text="p.paid ? 'Оплачено' : 'Не оплачено'"></span>
+                    {% endif %}
+                </div>
+            </template>
+        </div>
 
-                                <td class="py-4 px-4">
-                                    <button @click="togglePayment(participant)"
-                                        class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium transition-all duration-200"
-                                        :class="participant.paid ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30' : 'bg-red-500/20 text-red-400 hover:bg-red-500/30'"
-                                        data-touch-target>
-                                        <i class="fas fa-credit-card mr-2"></i>
-                                        <span x-text="participant.paid ? 'Оплачено' : 'Не оплачено'"></span>
-                                    </button>
-                                </td>
-
-                                <td class="py-4 px-4 text-gray-400 text-sm" x-text="formatDate(participant.updated_at)">
-                                </td>
-
-                                <td class="py-4 px-4">
-                                    <div class="mobile-table-actions">
-                                        <button @click="sendReminder(participant)"
-                                            class="p-2 text-yellow-400 hover:text-yellow-300 hover:bg-yellow-500/10 rounded-2xl transition-all duration-200"
-                                            title="Напомнить" data-touch-target>
-                                            <i class="fas fa-bell"></i>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
+        {# пусто #}
+        <template x-if="!loading && !rows.length">
+            <div class="empty-state">
+                <img src="/admin/static/img/jelly.webp" alt="">
+                <h3 x-text="filterActive ? 'Никого не нашлось' : 'Участников пока нет'"></h3>
+                <p x-text="filterActive ? (f.paid === 'false' && !f.search && !f.group_id && !f.order_id ? 'Все оплатили — ура!' : 'Попробуйте изменить фильтры или поиск.') : 'Участники появляются, когда в поле «Клиенты» заказа указаны @username.'"></p>
+                <button class="btn-secondary mt-4" x-show="filterActive" @click="resetFilters()">Сбросить фильтры</button>
             </div>
-        </div>
+        </template>
 
-        <!-- Empty State for Desktop -->
-        <div x-show="!loading && filteredParticipants.length === 0" class="hidden lg:block text-center py-12">
-            <i class="fas fa-users text-gray-500 text-5xl mb-4"></i>
-            <p class="text-gray-400 text-lg">Участники не найдены</p>
-            <p class="text-gray-500 text-sm mt-2">Попробуйте изменить параметры фильтрации</p>
-        </div>
-
-        <!-- Empty State for Mobile -->
-        <div x-show="!loading && filteredParticipants.length === 0" class="lg:hidden text-center py-8">
-            <i class="fas fa-users text-gray-500 text-3xl mb-2"></i>
-            <p class="text-gray-400">Участники не найдены</p>
-            <p class="text-gray-500 text-sm mt-1">Попробуйте изменить параметры фильтрации</p>
-        </div>
-
-        <!-- Pagination -->
-        <div x-show="!loading && filteredParticipants.length > 0"
-            class="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-3 lg:space-y-0 mt-4 lg:mt-6">
-
-            <div class="text-gray-400 text-sm text-center lg:text-left">
-                Страница <span x-text="currentPage" class="font-semibold text-white"></span>
+        {# пагинация #}
+        <div class="flex flex-col items-center justify-between gap-3 border-t border-line px-4 py-3 sm:flex-row" x-show="total > 0">
+            <div class="text-sm font-semibold text-ink-2">
+                Показаны <b class="text-ink tabular" x-text="`${offset + 1}–${Math.min(offset + limit, total)}`"></b> из <b class="text-ink tabular" x-text="total"></b>
             </div>
-
-            <div class="flex items-center justify-center space-x-2">
-                <button @click="prevPage()" :disabled="currentPage === 1 || loading"
-                    class="p-3 rounded-2xl bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
-                    data-touch-target>
-                    <i x-show="!loading" class="fas fa-chevron-left"></i>
-                    <i x-show="loading" class="fas fa-spinner fa-spin"></i>
-                </button>
-
-                <span class="px-4 py-2 text-sm">
-                    <span x-text="(currentPage - 1) * itemsPerPage + 1" class="font-semibold"></span> -
-                    <span x-text="Math.min(currentPage * itemsPerPage, totalParticipants)" class="font-semibold"></span>
-                </span>
-
-                <button @click="nextPage()" :disabled="!hasMore || loading"
-                    class="p-3 rounded-2xl bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
-                    data-touch-target>
-                    <i x-show="!loading" class="fas fa-chevron-right"></i>
-                    <i x-show="loading" class="fas fa-spinner fa-spin"></i>
-                </button>
+            <div class="flex items-center gap-2">
+                <select class="select !w-auto !py-1 !text-sm" x-model.number="limit" @change="reload()" aria-label="На странице">
+                    <option value="25">по 25</option><option value="50">по 50</option><option value="100">по 100</option>
+                </select>
+                <button class="btn-secondary btn-icon" :disabled="offset === 0 || loading" @click="page(-1)" aria-label="Назад"><i class="fa-solid fa-chevron-left"></i></button>
+                <span class="text-sm font-bold tabular" x-text="`${Math.floor(offset / limit) + 1} / ${Math.max(1, Math.ceil(total / limit))}`"></span>
+                <button class="btn-secondary btn-icon" :disabled="offset + limit >= total || loading" @click="page(1)" aria-label="Вперёд"><i class="fa-solid fa-chevron-right"></i></button>
             </div>
         </div>
     </div>
+
+    {% if can_edit %}
+    {# ---------- Панель выбранных ---------- #}
+    <div class="fixed inset-x-0 bottom-[72px] z-40 flex justify-center px-3 lg:bottom-6 lg:pl-[264px]" x-show="selected.length" x-cloak x-transition>
+        <div class="flex w-full max-w-xl items-center gap-2 rounded-2xl border border-line bg-surface p-3 shadow-pop">
+            <span class="badge badge-pink tabular" x-text="selectedUsernames.length"></span>
+            <span class="min-w-0 flex-1 truncate text-sm font-bold" x-text="plural(selectedUsernames.length, 'получатель', 'получателя', 'получателей')"></span>
+            <button class="btn-ghost btn-sm min-h-[44px]" @click="selected = []">Снять</button>
+            <button class="btn-pink btn-sm min-h-[44px]" @click="openReminder()"><i class="fa-solid fa-bell"></i>Напомнить</button>
+        </div>
+    </div>
+
+    {# ---------- Модалка напоминания ---------- #}
+    <div class="modal-backdrop" x-show="rem.open" x-cloak x-transition.opacity @click.self="!rem.busy && (rem.open = false)" @keydown.escape.window="!rem.busy && (rem.open = false)">
+        <div class="modal" x-show="rem.open" x-transition>
+            <div class="modal-header">
+                <div class="flex items-start gap-3">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blush-soft text-blush-ink"><i class="fa-solid fa-bell"></i></div>
+                    <div>
+                        <h3 class="modal-title" x-text="rem.result ? 'Напоминание отправлено' : 'Напомнить об оплате'"></h3>
+                        <p class="text-sm text-ink-2" x-show="!rem.result" x-text="`${rem.usernames.length} ${plural(rem.usernames.length, 'получатель', 'получателя', 'получателей')} · сообщение придёт от бота`"></p>
+                    </div>
+                </div>
+                <button class="btn-icon btn-ghost -mr-2" @click="rem.open = false" :disabled="rem.busy" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <template x-if="!rem.result">
+                <div>
+                    <div class="modal-body space-y-3">
+                        <div class="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                            <template x-for="u in rem.usernames" :key="u"><span class="badge badge-neutral" x-text="'@' + u"></span></template>
+                        </div>
+                        <div>
+                            <label class="label" for="reminder-text">Текст сообщения</label>
+                            <textarea id="reminder-text" class="textarea" rows="5" maxlength="4000" x-model="rem.message" :class="rem.error && 'is-invalid'" @input="rem.error = ''"></textarea>
+                            <p class="field-error" x-show="rem.error" x-text="rem.error"></p>
+                            <p class="hint" x-show="!rem.error">Одно и то же сообщение получат все выбранные. Дойдёт только тем, кто писал боту (заполнил адрес).</p>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn-secondary" @click="rem.open = false" :disabled="rem.busy">Отмена</button>
+                        <button class="btn-pink" :disabled="rem.busy || !rem.message.trim()" @click="sendReminder()">
+                            <i class="fa-solid" :class="rem.busy ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>
+                            <span x-text="rem.busy ? 'Отправляем…' : 'Отправить'"></span>
+                        </button>
+                    </div>
+                </div>
+            </template>
+
+            <template x-if="rem.result">
+                <div>
+                    <div class="modal-body">
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="rounded-2xl bg-mint-soft p-3">
+                                <div class="text-2xl font-extrabold tabular text-mint-ink" x-text="rem.result.sent"></div>
+                                <div class="text-xs font-bold text-mint-ink">доставлено</div>
+                            </div>
+                            <div class="rounded-2xl bg-star-soft p-3">
+                                <div class="text-2xl font-extrabold tabular text-star-ink" x-text="rem.result.not_found"></div>
+                                <div class="text-xs font-bold text-star-ink">нет связи с ботом</div>
+                            </div>
+                            <div class="rounded-2xl bg-danger-soft p-3">
+                                <div class="text-2xl font-extrabold tabular text-danger-ink" x-text="rem.result.failed"></div>
+                                <div class="text-xs font-bold text-danger-ink">ошибка</div>
+                            </div>
+                        </div>
+                        <p class="hint" x-show="rem.result.not_found">«Нет связи с ботом» — эти пользователи ни разу не писали боту и не заполнили адрес. Напишите им в Telegram вручную.</p>
+                        <p class="hint" x-show="rem.result.failed">«Ошибка» — обычно пользователь заблокировал бота.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn-primary" @click="rem.open = false">Готово</button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+    {% endif %}
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>
-    document.addEventListener('alpine:init', () => {
-        Alpine.data('participants', () => ({
-            participants: [],
-            orders: [],
-            groups: [],
-            filters: {
-                order_id: '',
-                paid: '',
-                search: '',
-                group_id: ''
-            },
-            currentPage: 1,
-            itemsPerPage: 20, // Reduced for mobile
-            totalParticipants: 0,
-            hasMore: false,
-            loading: true,
+function participantsPage() {
+    const params = new URLSearchParams(location.search);
+    const paidParam = params.get("paid");
+    return {
+        rows: [], total: 0, limit: 50, offset: 0, loading: true, summary: null,
+        groups: [], orderIds: [], selected: [], showFilters: false,
+        f: {
+            search: params.get("search") || "",
+            paid: paidParam === "true" || paidParam === "false" ? paidParam : "",
+            group_id: params.get("group_id") || "",
+            order_id: params.get("order_id") || "",
+        },
+        paidTabs: [
+            { value: "", label: "Все" },
+            { value: "true", label: "Оплатили" },
+            { value: "false", label: "Не оплатили" },
+        ],
+        rem: { open: false, usernames: [], message: "", busy: false, error: "", result: null },
 
-            get filteredParticipants() {
-                let filtered = this.participants;
+        get filterCount() { return [this.f.group_id, this.f.order_id].filter(Boolean).length; },
+        get filterActive() { return Object.values(this.f).some(Boolean); },
+        get paidPercent() { return this.summary && this.summary.total ? Math.round((this.summary.paid / this.summary.total) * 100) : 0; },
+        get unpaidOnPage() { return this.rows.filter((p) => !p.paid); },
+        get allSelected() { return this.unpaidOnPage.length > 0 && this.unpaidOnPage.every((p) => this.selected.includes(this.key(p))); },
+        get selectedUsernames() { return [...new Set(this.selected.map((k) => k.split("|")[1]))]; },
+        get selectedOrders() { return [...new Set(this.selected.map((k) => k.split("|")[0]))]; },
+        key(p) { return `${p.order_id}|${p.username}`; },
 
-                if (this.filters.order_id) {
-                    filtered = filtered.filter(p => p.order_id === this.filters.order_id);
+        init() {
+            this.debouncedReload = debounce(() => this.reload(), 350);
+            if (this.filterCount) this.showFilters = true;
+            this.load();
+            api("/admin/api/groups").then((d) => (this.groups = d.groups)).catch(() => {});
+            {% if can("orders.view") %}
+            api("/admin/api/orders?limit=200").then((d) => (this.orderIds = d.orders.map((o) => o.order_id))).catch(() => {});
+            {% endif %}
+        },
+        syncUrl() {
+            const p = new URLSearchParams();
+            Object.entries(this.f).forEach(([k, v]) => v && p.set(k, v));
+            history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : ""));
+        },
+        async load() {
+            this.loading = true;
+            const p = new URLSearchParams({ limit: this.limit, offset: this.offset });
+            const f = { ...this.f, search: this.f.search.trim().replace(/^@/, ""), order_id: this.f.order_id.trim() };
+            Object.entries(f).forEach(([k, v]) => v && p.set(k, v));
+            try {
+                const d = await api("/admin/api/participants?" + p);
+                this.rows = d.participants.map((x) => ({ ...x, _busy: false }));
+                this.total = d.total;
+                if (d.summary) this.summary = d.summary;
+            } catch (e) { toastError(e); }
+            finally { this.loading = false; }
+        },
+        reload() { this.offset = 0; this.selected = []; this.syncUrl(); this.load(); },
+        page(dir) { this.offset = Math.max(0, this.offset + dir * this.limit); this.load(); window.scrollTo({ top: 0, behavior: "smooth" }); },
+        setPaid(v) { if (this.f.paid !== v) { this.f.paid = v; this.reload(); } },
+        resetFilters() { this.f = { search: "", paid: "", group_id: "", order_id: "" }; this.reload(); },
+        toggleAll(on) {
+            const keys = this.unpaidOnPage.map((p) => this.key(p));
+            this.selected = on ? [...new Set([...this.selected, ...keys])] : this.selected.filter((k) => !keys.includes(k));
+        },
+
+        async togglePaid(p) {
+            p._busy = true;
+            try {
+                const d = await api(`/admin/api/participants/${encodeURIComponent(p.order_id)}/${encodeURIComponent(p.username)}/paid`, { method: "PUT" });
+                if (d.paid !== p.paid && this.summary) {
+                    this.summary.paid += d.paid ? 1 : -1;
+                    this.summary.unpaid += d.paid ? -1 : 1;
                 }
+                p.paid = d.paid;
+                p.updated_at = new Date().toISOString();
+                if (p.paid) this.selected = this.selected.filter((k) => k !== this.key(p));
+                toast(p.paid ? `@${p.username} — оплачено` : `@${p.username} — не оплачено`);
+            } catch (e) { toastError(e); }
+            finally { p._busy = false; }
+        },
 
-                if (this.filters.paid !== '') {
-                    const paid = this.filters.paid === 'true';
-                    filtered = filtered.filter(p => p.paid === paid);
-                }
-
-                if (this.filters.search) {
-                    const searchTerm = this.filters.search.toLowerCase();
-                    filtered = filtered.filter(p =>
-                        p.username.toLowerCase().includes(searchTerm) ||
-                        p.order_id.toLowerCase().includes(searchTerm)
-                    );
-                }
-
-                return filtered;
-            },
-
-            async init() {
-                await Promise.all([this.loadParticipants(), this.loadOrders(), this.loadGroups()]);
-                this.loading = false;
-            },
-
-            async loadParticipants() {
-                try {
-                    this.loading = true;
-                    const offset = (this.currentPage - 1) * this.itemsPerPage;
-
-                    let url = `/admin/api/participants?limit=${this.itemsPerPage}&offset=${offset}`;
-
-                    if (this.filters.order_id) {
-                        url += `&order_id=${encodeURIComponent(this.filters.order_id)}`;
-                    }
-
-                    if (this.filters.group_id) {
-                        url += `&group_id=${this.filters.group_id}`;
-                    }
-
-                    if (this.filters.paid !== '') {
-                        url += `&paid=${this.filters.paid}`;
-                    }
-
-                    if (this.filters.search) {
-                        url += `&search=${encodeURIComponent(this.filters.search)}`;
-                    }
-
-                    const response = await fetch(url);
-
-                    if (!response.ok) {
-                        throw new Error(`HTTP error! status: ${response.status}`);
-                    }
-
-                    const data = await response.json();
-                    this.participants = data.participants || [];
-                    this.totalParticipants = data.total || 0;
-                    this.hasMore = data.has_more || false;
-
-                } catch (error) {
-                    console.error('Error loading participants:', error);
-                    this.participants = [];
-                    this.totalParticipants = 0;
-                    this.hasMore = false;
-                } finally {
-                    this.loading = false;
-                }
-            },
-
-            async loadOrders() {
-                try {
-                    const response = await fetch('/admin/api/orders?limit=100');
-                    const data = await response.json();
-                    this.orders = data.orders || [];
-                } catch (error) {
-                    console.error('Error loading orders:', error);
-                    this.orders = [];
-                }
-            },
-
-            async loadGroups() {
-                try {
-                    const response = await fetch('/admin/api/groups');
-                    const data = await response.json();
-                    this.groups = data.groups || [];
-                } catch (error) {
-                    console.error('Error loading groups:', error);
-                    this.groups = [];
-                }
-            },
-
-            async togglePayment(participant) {
-                try {
-                    const response = await fetch(`/admin/api/participants/${participant.order_id}/${participant.username}/paid`, {
-                        method: 'PUT',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        }
-                    });
-
-                    const result = await response.json();
-
-                    if (response.ok) {
-                        participant.paid = !participant.paid;
-                    } else {
-                        this.showNotification('Ошибка: ' + (result.detail || 'Неизвестная ошибка'), 'error');
-                    }
-                } catch (error) {
-                    console.error('Error toggling payment:', error);
-                    this.showNotification('Ошибка при изменении статуса оплаты', 'error');
-                }
-            },
-
-            applyFilters() {
-                // Фильтрация происходит автоматически через computed property
-            },
-
-            async sendReminder(participant) {
-                try {
-                    const message = `🔔 Напоминание о задолженности по заказу ${participant.order_id}. Пожалуйста, оплатите ваш заказ.`;
-
-                    const response = await fetch('/admin/api/broadcast/reminder', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({
-                            message: message,
-                            usernames: [participant.username]
-                        })
-                    });
-
-                    if (!response.ok) {
-                        const errorData = await response.json();
-                        throw new Error(errorData.detail || 'Ошибка отправки напоминания');
-                    }
-
-                    this.showNotification(`Напоминание отправлено @${participant.username}`, 'success');
-
-                } catch (error) {
-                    console.error('Error sending reminder:', error);
-                    this.showNotification('Ошибка отправки напоминания', 'error');
-                }
-            },
-
-            exportParticipants() {
-                const csvContent = this.convertToCSV(this.filteredParticipants);
-                this.downloadCSV(csvContent, 'participants.csv');
-            },
-
-            broadcastUnpaid() {
-                window.location.href = '/admin/broadcast';
-            },
-
-            async prevPage() {
-                if (this.currentPage > 1) {
-                    this.loading = true;
-                    this.currentPage--;
-                    await this.loadParticipants();
-                }
-            },
-
-            async nextPage() {
-                if (this.hasMore) {
-                    this.loading = true;
-                    this.currentPage++;
-                    await this.loadParticipants();
-                }
-            },
-
-            convertToCSV(participants) {
-                const headers = ['Username', 'Order ID', 'Paid', 'Updated At'];
-                const rows = participants.map(p => [
-                    `@${p.username}`,
-                    p.order_id,
-                    p.paid ? 'Да' : 'Нет',
-                    this.formatDate(p.updated_at)
-                ]);
-
-                return [headers, ...rows].map(row => row.join(',')).join('\n');
-            },
-
-            downloadCSV(content, filename) {
-                const blob = new Blob([content], { type: 'text/csv' });
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = filename;
-                a.click();
-                window.URL.revokeObjectURL(url);
-            },
-
-            formatDate(dateString) {
-                if (!dateString) return 'Неизвестно';
-                const date = new Date(dateString);
-                return date.toLocaleDateString('ru-RU', {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                });
-            },
-
-            showNotification(message, type = 'info') {
-                if (window.Alpine && Alpine.$data && Alpine.$data.pageUtils) {
-                    Alpine.$data.pageUtils.showNotification(message, type);
-                } else {
-                    alert(message);
-                }
-            }
-        }));
-    });
+        openReminder() {
+            const orders = this.selectedOrders;
+            const what = orders.length === 1 ? `заказу ${orders[0]}` : orders.length <= 3 ? `заказам ${orders.join(", ")}` : "вашему заказу";
+            this.rem = {
+                open: true, busy: false, error: "", result: null,
+                usernames: this.selectedUsernames,
+                message: `Здравствуйте! 🔔 Напоминаем об оплате по ${what}. Пожалуйста, оплатите, когда будет удобно. Спасибо! 💙`,
+            };
+        },
+        async sendReminder() {
+            if (this.rem.usernames.length > 200) { this.rem.error = "Не больше 200 получателей за раз — для больших рассылок есть раздел «Рассылки»."; return; }
+            this.rem.busy = true;
+            try {
+                const d = await api("/admin/api/broadcast/reminder", { method: "POST", body: { usernames: this.rem.usernames, message: this.rem.message } });
+                const r = d.result || {};
+                this.rem.result = {
+                    sent: r.sent || 0, failed: r.failed || 0,
+                    not_found: r.not_found ?? Math.max(0, this.rem.usernames.length - (r.total || 0)),
+                };
+                if (this.rem.result.sent) { toast(d.message || "Отправлено"); this.selected = []; }
+                else toast(d.message || "Никому не доставлено", "error");
+            } catch (e) {
+                if (e.status === 400) this.rem.error = e.message; else toastError(e);
+            } finally { this.rem.busy = false; }
+        },
+    };
+}
 </script>
 {% endblock %}
