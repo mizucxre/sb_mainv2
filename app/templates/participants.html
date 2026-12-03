@@ -59,10 +59,6 @@
                 </button>
             </div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:!grid lg:w-[460px]" x-show="showFilters" x-transition.opacity>
-                <select class="select" x-model="f.group_id" @change="reload()" aria-label="Группа">
-                    <option value="">Все группы</option>
-                    <template x-for="g in groups" :key="g.id"><option :value="String(g.id)" x-text="g.name" :selected="String(g.id) === f.group_id"></option></template>
-                </select>
                 <div class="relative">
                     <input type="text" class="input pr-11" placeholder="Точный номер заказа" list="participants-orders"
                            enterkeyhint="search" autocapitalize="characters" autocomplete="off" spellcheck="false"
@@ -174,7 +170,7 @@
             <div class="empty-state">
                 <img src="/admin/static/img/jelly.webp" alt="">
                 <h3 x-text="filterActive ? 'Никого не нашлось' : 'Участников пока нет'"></h3>
-                <p x-text="filterActive ? (f.paid === 'false' && !f.search && !f.group_id && !f.order_id ? 'Все оплатили — ура!' : 'Попробуйте изменить фильтры или поиск.') : 'Участники появляются, когда в поле «Клиенты» заказа указаны @username.'"></p>
+                <p x-text="filterActive ? (f.paid === 'false' && !f.search && !f.order_id ? 'Все оплатили — ура!' : 'Попробуйте изменить фильтры или поиск.') : 'Участники появляются, когда в поле «Клиенты» заказа указаны @username.'"></p>
                 <button class="btn-secondary mt-4" x-show="filterActive" @click="resetFilters()">Сбросить фильтры</button>
             </div>
         </template>
@@ -295,7 +291,7 @@ function participantsPage() {
         ],
         rem: { open: false, usernames: [], message: "", busy: false, error: "", result: null },
 
-        get filterCount() { return [this.f.group_id, this.f.order_id].filter(Boolean).length; },
+        get filterCount() { return [this.f.order_id].filter(Boolean).length; },
         get filterActive() { return Object.values(this.f).some(Boolean); },
         get paidPercent() { return this.summary && this.summary.total ? Math.round((this.summary.paid / this.summary.total) * 100) : 0; },
         get unpaidOnPage() { return this.rows.filter((p) => !p.paid); },
@@ -308,7 +304,6 @@ function participantsPage() {
             this.debouncedReload = debounce(() => this.reload(), 350);
             if (this.filterCount) this.showFilters = true;
             this.load();
-            api("/admin/api/groups").then((d) => (this.groups = d.groups)).catch(() => {});
             {% if can("orders.view") %}
             api("/admin/api/orders?limit=200").then((d) => (this.orderIds = d.orders.map((o) => o.order_id))).catch(() => {});
             {% endif %}
@@ -334,7 +329,7 @@ function participantsPage() {
         reload() { this.offset = 0; this.selected = []; this.syncUrl(); this.load(); },
         page(dir) { this.offset = Math.max(0, this.offset + dir * this.limit); this.load(); window.scrollTo({ top: 0, behavior: "smooth" }); },
         setPaid(v) { if (this.f.paid !== v) { this.f.paid = v; this.reload(); } },
-        resetFilters() { this.f = { search: "", paid: "", group_id: "", order_id: "" }; this.reload(); },
+        resetFilters() { this.f = { search: "", paid: "", order_id: "" }; this.reload(); },
         toggleAll(on) {
             const keys = this.unpaidOnPage.map((p) => this.key(p));
             this.selected = on ? [...new Set([...this.selected, ...keys])] : this.selected.filter((k) => !keys.includes(k));

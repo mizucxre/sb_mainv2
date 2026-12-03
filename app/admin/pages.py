@@ -7,7 +7,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.config import SECRET_KEY_IS_EPHEMERAL
 from app.services.admin_service import AdminService
-from app.services.group_service import GroupService
 from app.services.order_service import OrderService, ParticipantService
 from app.utils.security import ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token
 
@@ -119,17 +118,10 @@ async def import_page(request: Request, admin: dict = Depends(require("orders.cr
     return render(request, "import_orders.html", admin, "orders")
 
 
-@router.get("/groups", response_class=HTMLResponse)
-async def groups_page(request: Request, admin: dict = Depends(require("orders.view"))):
-    return render(request, "groups.html", admin, "groups")
 
-
-@router.get("/groups/{group_id}", response_class=HTMLResponse)
-async def group_page(request: Request, group_id: int, admin: dict = Depends(require("orders.view"))):
-    group = await GroupService.get_group(group_id)
-    if not group:
-        raise HTTPException(status_code=404, detail="Группа не найдена")
-    return render(request, "group_edit.html", admin, "groups", group=jsonable_encoder(group))
+@router.get("/sync", response_class=HTMLResponse)
+async def sync_page(request: Request, admin: dict = Depends(require("orders.view"))):
+    return render(request, "sync.html", admin, "sync")
 
 
 @router.get("/boxes", response_class=HTMLResponse)

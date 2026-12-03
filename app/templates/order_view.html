@@ -55,14 +55,6 @@
             <div><dt class="text-xs font-bold text-ink-3">Подписчиков</dt><dd class="mt-0.5 font-bold tabular" x-text="loaded ? subscribers : '…'"></dd></div>
             <div><dt class="text-xs font-bold text-ink-3">Создан</dt><dd class="mt-0.5 font-bold" x-text="fmtDateTime(order.created_at)"></dd></div>
             <div><dt class="text-xs font-bold text-ink-3">Обновлён</dt><dd class="mt-0.5 font-bold" x-text="fmtDateTime(order.updated_at)" :title="timeAgo(order.updated_at)"></dd></div>
-            <div class="col-span-2 sm:col-span-4" x-show="groups.length" x-cloak>
-                <dt class="text-xs font-bold text-ink-3">Группы</dt>
-                <dd class="mt-1 flex flex-wrap gap-1.5">
-                    <template x-for="g in groups" :key="g.id">
-                        <a :href="`/admin/groups/${g.id}`" class="badge badge-sea min-h-[32px]"><i class="fa-solid fa-layer-group text-[10px]"></i><span x-text="g.name"></span></a>
-                    </template>
-                </dd>
-            </div>
         </dl>
     </section>
 

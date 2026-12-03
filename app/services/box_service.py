@@ -46,6 +46,26 @@ def price_stem(name: str) -> str:
     return word
 
 
+def unit_form(name: str, n: int) -> str:
+    """«карта» → 1 карта / 2 карты / 5 карт; «альбом» → альбом / альбома / альбомов."""
+    name = (name or "").strip()
+    if not name:
+        return ""
+    a, b = abs(n) % 100, abs(n) % 10
+    form = 2 if 10 < a < 20 else (0 if b == 1 else (1 if 1 < b < 5 else 2))
+    low = name.lower()
+    if low.endswith("а"):
+        stem = name[:-1]
+        return [name, stem + ("и" if stem[-1:].lower() in "кгхжчшщ" else "ы"), stem][form]
+    if low[-1:] in "аеёиоуыэюяь":
+        return name
+    return [name, name + "а", name + "ов"][form]
+
+
+def positions_text(qty: int, unit: str) -> str:
+    return f"{qty} {unit_form(unit, qty)}".strip()
+
+
 def parse_qty(positions: Optional[str]) -> int:
     m = re.search(r"\d+", positions or "")
     return int(m.group()) if m else 1
@@ -241,15 +261,36 @@ class BoxService:
     async def add_from_orders(box_id: int, order_ids: List[str], actor: str) -> Dict[str, int]:
         async with db.pool.acquire() as conn:
             parts = await conn.fetch(
-                "SELECT order_id, username FROM participants WHERE order_id = ANY($1) ORDER BY order_id, username",
+                "SELECT order_id, username, qty FROM participants WHERE order_id = ANY($1) ORDER BY order_id, username",
                 list(order_ids))
             found = {r["order_id"] for r in parts}
             orders_without = [oid for oid in order_ids if oid not in found]
-        rows = [{"order_label": r["order_id"], "username": r["username"]} for r in parts]
-        rows += [{"order_label": oid} for oid in orders_without]  # разбор без участников — пустая строка
+        box = await BoxService.get(box_id)
+        unit = (box["prices"][0]["name"] if box and box["prices"] else "карта")
+        rows = [{"order_label": r["order_id"], "username": r["username"],
+                 "positions": positions_text(max(1, r["qty"] or 1), unit)} for r in parts]
+        # разбор без участников — строка-заготовка: ник впишут вручную
+        rows += [{"order_label": oid, "positions": positions_text(1, unit)} for oid in orders_without]
         result = await BoxService.add_items(box_id, rows, actor, source="orders")
         result["orders"] = len(order_ids)
         return result
+
+    @staticmethod
+    async def order_suggestions(box_id: int, q: str = "", limit: int = 12) -> List[dict]:
+        """Разборы, которых ещё нет в коробке: по поиску или последние обновлённые."""
+        where = ["o.order_id NOT IN (SELECT order_label FROM box_items WHERE box_id = $1 AND order_label IS NOT NULL)"]
+        params: list = [box_id]
+        if q.strip():
+            params.append(f"%{q.strip().lstrip('#@')}%")
+            where.append(f"(o.order_id ILIKE ${len(params)} OR o.client_name ILIKE ${len(params)} OR o.note ILIKE ${len(params)})")
+        params.append(limit)
+        async with db.pool.acquire() as conn:
+            rows = await conn.fetch(
+                f"""SELECT o.order_id, o.country, o.status, o.note, o.updated_at,
+                           (SELECT COUNT(*) FROM participants p WHERE p.order_id = o.order_id) AS people
+                    FROM orders o WHERE {' AND '.join(where)}
+                    ORDER BY o.updated_at DESC NULLS LAST LIMIT ${len(params)}""", *params)
+        return [dict(r) for r in rows]
 
     @staticmethod
     async def update_item(item_id: int, fields: Dict[str, Any], actor: str) -> Optional[dict]:

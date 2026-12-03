@@ -73,18 +73,6 @@
                 </template>
             </div>
 
-            <div x-show="audience === 'group'" x-cloak>
-                <label class="label" for="bc-group">Группа</label>
-                <select id="bc-group" class="select min-h-[44px]" x-model="groupId">
-                    <option value="">Выберите группу…</option>
-                    <template x-for="g in groups" :key="g.id">
-                        <option :value="String(g.id)" :selected="String(g.id) === groupId" x-text="`${g.name} (${g.order_count ?? 0} ${plural(g.order_count ?? 0, 'заказ', 'заказа', 'заказов')})`"></option>
-                    </template>
-                </select>
-                <p class="field-error" x-show="groupsError" x-text="groupsError"></p>
-                <p class="hint" x-show="!groupsError && groupsLoaded && !groups.length">Групп пока нет — создайте их в разделе «Группы».</p>
-            </div>
-
             <div x-show="audience === 'status'" x-cloak>
                 <label class="label" for="bc-status">Статус заказов</label>
                 <select id="bc-status" class="select min-h-[44px]" x-model="status">
@@ -226,7 +214,7 @@
 <script>
 function broadcastPage() {
     const params = new URLSearchParams(location.search);
-    const AUD = ["all", "unpaid", "group", "status"];
+    const AUD = ["all", "unpaid", "status"];
     const pad = (n) => String(n).padStart(2, "0");
     const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const TAG_ALIAS = { strong: "b", em: "i", ins: "u", strike: "s", del: "s" };
@@ -235,7 +223,6 @@ function broadcastPage() {
         audiences: [
             { key: "all", title: "Все клиенты", desc: "Все, кто заполнил адрес в боте", icon: "fa-users", tone: "bg-primary-soft text-primary" },
             { key: "unpaid", title: "Должники", desc: "Участники с неоплаченными заказами", icon: "fa-hourglass-half", tone: "bg-blush-soft text-blush-ink" },
-            { key: "group", title: "Группа", desc: "Участники заказов из группы", icon: "fa-layer-group", tone: "bg-aqua-soft text-aqua-ink" },
             { key: "status", title: "По статусу", desc: "Участники заказов на этапе", icon: "fa-route", tone: "bg-star-soft text-star-ink" },
         ],
         templates: [
@@ -249,7 +236,7 @@ function broadcastPage() {
               text: "✨ <b>Открыт новый сбор!</b>\n\nМы запускаем новый разбор. Подробности и условия — в нашем канале.\n\nУспейте занять место 🫧" },
         ],
 
-        audience: AUD.includes(params.get("audience")) ? params.get("audience") : (params.get("group_id") ? "group" : "all"),
+        audience: AUD.includes(params.get("audience")) ? params.get("audience") : "all",
         groupId: params.get("group_id") || "",
         status: SB.statuses.includes(params.get("status")) ? params.get("status") : "",
         groups: [], groupsLoaded: false, groupsError: "",
@@ -264,7 +251,7 @@ function broadcastPage() {
             this.$watch("audience", () => { this.syncUrl(); this.refreshCount(); });
             this.$watch("groupId", () => { this.syncUrl(); this.refreshCount(); });
             this.$watch("status", () => { this.syncUrl(); this.refreshCount(); });
-            this.loadGroups();
+
             this.loadCount();
         },
 
@@ -293,14 +280,6 @@ function broadcastPage() {
             if (this.audience === "group" && this.groupId) p.set("group_id", this.groupId);
             if (this.audience === "status" && this.status) p.set("status", this.status);
             history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : ""));
-        },
-        async loadGroups() {
-            try {
-                const d = await api("/admin/api/groups");
-                this.groups = d.groups || [];
-            } catch (e) {
-                this.groupsError = e.status === 403 ? "Нет доступа к списку групп" : e.message;
-            } finally { this.groupsLoaded = true; }
         },
         async loadCount() {
             const seq = ++this._seq;

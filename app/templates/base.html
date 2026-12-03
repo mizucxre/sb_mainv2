@@ -47,8 +47,8 @@
     {"section": "Работа"},
     {"key": "dashboard", "href": "/admin/", "icon": "fa-house", "label": "Главная", "perm": None},
     {"key": "orders", "href": "/admin/orders", "icon": "fa-box", "label": "Заказы", "perm": "orders.view"},
-    {"key": "groups", "href": "/admin/groups", "icon": "fa-layer-group", "label": "Группы", "perm": "orders.view"},
     {"key": "boxes", "href": "/admin/boxes", "icon": "fa-truck-fast", "label": "Коробки", "perm": "orders.view"},
+    {"key": "sync", "href": "/admin/sync", "icon": "fa-arrows-rotate", "label": "Из группы", "perm": "orders.view"},
     {"key": "participants", "href": "/admin/participants", "icon": "fa-user-group", "label": "Участники", "perm": "participants.view"},
     {"key": "addresses", "href": "/admin/addresses", "icon": "fa-location-dot", "label": "Адреса", "perm": "addresses.view"},
     {"section": "Общение"},
@@ -194,7 +194,7 @@
 <nav class="bottom-nav">
     <div class="flex">
         <a href="/admin/" class="{{ 'active' if current_page == 'dashboard' }}"><i class="fa-solid fa-house"></i>Главная</a>
-        {% if can("orders.view") %}<a href="/admin/orders" class="{{ 'active' if current_page in ['orders', 'groups'] }}"><i class="fa-solid fa-box"></i>Заказы</a>{% endif %}
+        {% if can("orders.view") %}<a href="/admin/orders" class="{{ 'active' if current_page in ['orders', 'boxes'] }}"><i class="fa-solid fa-box"></i>Заказы</a>{% endif %}
         {% if can("participants.view") %}<a href="/admin/participants" class="{{ 'active' if current_page == 'participants' }}"><i class="fa-solid fa-user-group"></i>Участники</a>{% endif %}
         {% if can("broadcast.send") %}<a href="/admin/broadcast" class="{{ 'active' if current_page == 'broadcast' }}"><i class="fa-solid fa-paper-plane"></i>Рассылки</a>{% endif %}
         <a href="#" @click.prevent="drawer = true"><i class="fa-solid fa-grip"></i>Ещё</a>

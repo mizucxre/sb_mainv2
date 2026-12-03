@@ -37,7 +37,7 @@
                           x-show="filterCount" x-text="filterCount"></span>
                 </button>
             </div>
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:!grid xl:!flex" x-show="showFilters" x-transition.opacity>
+            <div class="grid grid-cols-2 gap-3 md:!grid xl:!flex" x-show="showFilters" x-transition.opacity>
                 <select class="select xl:w-56" x-model="f.status" @change="reload()">
                     <option value="">Все статусы</option>
                     <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="s" :selected="s === f.status"></option></template>
@@ -45,10 +45,6 @@
                 <select class="select xl:w-44" x-model="f.note" @change="reload()">
                     <option value="">Все метки</option>
                     <template x-for="n in notes" :key="n"><option :value="n" x-text="n" :selected="n === f.note"></option></template>
-                </select>
-                <select class="select col-span-2 sm:col-span-1 xl:w-48" x-model="f.group_id" @change="reload()">
-                    <option value="">Все группы</option>
-                    <template x-for="g in groups" :key="g.id"><option :value="String(g.id)" x-text="`${g.name} (${g.order_count ?? 0})`" :selected="String(g.id) === f.group_id"></option></template>
                 </select>
             </div>
         </div>
@@ -188,10 +184,6 @@
                     <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="s"></option></template>
                 </select>
                 <button class="btn-primary btn-sm" :disabled="!bulkStatus || busy" @click="bulkUpdateStatus()">Применить</button>
-                <select class="select !min-h-[38px] !w-auto !py-1.5 !text-sm" x-model="bulkGroup" @change="bulkAddToGroup()" x-show="groups.length">
-                    <option value="">В группу…</option>
-                    <template x-for="g in groups" :key="g.id"><option :value="g.id" x-text="g.name"></option></template>
-                </select>
                 {% endif %}
                 {% if can("orders.delete") %}
                 <button class="btn-danger-soft btn-sm" :disabled="busy" @click="bulkDelete()"><i class="fa-solid fa-trash-can"></i>Удалить</button>
@@ -239,12 +231,6 @@
                             <div><dt class="text-xs font-bold text-ink-3">Подписчиков</dt><dd class="font-bold" x-text="drawer.data.subscribers"></dd></div>
                             <div><dt class="text-xs font-bold text-ink-3">Создан</dt><dd class="font-bold" x-text="fmtDateTime(drawer.data.order.created_at)"></dd></div>
                             <div><dt class="text-xs font-bold text-ink-3">Обновлён</dt><dd class="font-bold" x-text="fmtDateTime(drawer.data.order.updated_at)"></dd></div>
-                            <div class="col-span-2" x-show="drawer.data.groups.length">
-                                <dt class="text-xs font-bold text-ink-3">Группы</dt>
-                                <dd class="mt-1 flex flex-wrap gap-1.5">
-                                    <template x-for="g in drawer.data.groups" :key="g.id"><a :href="`/admin/groups/${g.id}`" class="badge badge-sea" x-text="g.name"></a></template>
-                                </dd>
-                            </div>
                         </dl>
 
                         <div>
@@ -286,10 +272,10 @@ function ordersPage() {
     const params = new URLSearchParams(location.search);
     return {
         orders: [], total: 0, limit: 50, offset: 0, loading: true, busy: false,
-        notes: [], groups: [], selected: [], bulkStatus: "", bulkGroup: "", showFilters: false,
+        notes: [], selected: [], bulkStatus: "", showFilters: false,
         f: {
             search: params.get("search") || "", status: params.get("status") || "",
-            note: params.get("note") || "", group_id: params.get("group_id") || "", country: params.get("country") || "",
+            note: params.get("note") || "", country: params.get("country") || "",
         },
         countries: [
             { code: "", label: "Все страны", flag: "🌏" },
@@ -299,7 +285,7 @@ function ordersPage() {
         drawer: { open: false, id: "", data: null },
 
         get activeFilters() { return Object.values(this.f).some(Boolean); },
-        get filterCount() { return ["status", "note", "group_id"].filter((k) => this.f[k]).length; },
+        get filterCount() { return ["status", "note"].filter((k) => this.f[k]).length; },
         get allSelected() { return this.orders.length > 0 && this.orders.every((o) => this.selected.includes(o.order_id)); },
 
         init() {
@@ -308,7 +294,6 @@ function ordersPage() {
             if (this.filterCount) this.showFilters = true;
             this.load();
             api("/admin/api/orders/unique-notes").then((d) => (this.notes = d.notes)).catch(() => {});
-            api("/admin/api/groups").then((d) => (this.groups = d.groups)).catch(() => {});
         },
         syncUrl() {
             const p = new URLSearchParams();
@@ -328,7 +313,7 @@ function ordersPage() {
         },
         reload() { this.offset = 0; this.selected = []; this.syncUrl(); this.load(); },
         page(dir) { this.offset = Math.max(0, this.offset + dir * this.limit); this.load(); window.scrollTo({ top: 0, behavior: "smooth" }); },
-        resetFilters() { this.f = { search: "", status: "", note: "", group_id: "", country: "" }; this.reload(); },
+        resetFilters() { this.f = { search: "", status: "", note: "", country: "" }; this.reload(); },
         toggleAll(on) {
             const ids = this.orders.map((o) => o.order_id);
             this.selected = on ? [...new Set([...this.selected, ...ids])] : this.selected.filter((id) => !ids.includes(id));
@@ -377,16 +362,6 @@ function ordersPage() {
                 this.load();
             } catch (e) { toastError(e); }
             finally { this.busy = false; }
-        },
-        async bulkAddToGroup() {
-            if (!this.bulkGroup) return;
-            const g = this.groups.find((x) => String(x.id) === String(this.bulkGroup));
-            try {
-                await api(`/admin/api/groups/${this.bulkGroup}/orders`, { method: "POST", body: { order_ids: this.selected } });
-                toast(`Добавлено в группу «${g ? g.name : ""}»`);
-                api("/admin/api/groups").then((d) => (this.groups = d.groups));
-            } catch (e) { toastError(e); }
-            finally { this.bulkGroup = ""; }
         },
         async bulkDelete() {
             const n = this.selected.length;

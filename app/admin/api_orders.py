@@ -10,7 +10,6 @@ from fastapi.responses import JSONResponse
 from app.config import STATUSES
 from app.database import db
 from app.models import Order
-from app.services.group_service import GroupService
 from app.services.notify import notify_order_created, run_in_background
 from app.services.order_service import OrderService, ParticipantService
 from app.utils.validators import extract_usernames
@@ -157,13 +156,11 @@ async def get_order(order_id: str, admin: dict = Depends(require("orders.view"))
                WHERE s.order_id = $1""",
             order_id,
         )
-    groups = await GroupService.get_groups_for_order(order_id)
     return {
         "order": to_jsonable(order),
         "participants": to_jsonable(participants),
         "subscribers": len(subs),
         "subscribers_list": [r["username"] for r in subs if r["username"]],
-        "groups": to_jsonable(groups),
     }
 
 
@@ -188,12 +185,6 @@ async def create_order(request: Request, admin: dict = Depends(require("orders.c
         await ParticipantService.ensure_participants(order.order_id, usernames)
         run_in_background(notify_order_created(order, usernames))
 
-    group_id = data.get("group_id")
-    if group_id:
-        try:
-            await GroupService.add_orders_to_group(int(group_id), [order.order_id])
-        except Exception as e:
-            logger.warning(f"Could not add order {order.order_id} to group {group_id}: {e}")
 
     return {"success": True, "message": "Заказ создан", "order_id": order.order_id}
 
@@ -395,72 +386,3 @@ async def parse_excel(file: UploadFile = File(...), admin: dict = Depends(requir
     return {"success": True, "orders": orders, "total": len(orders), "warnings": warnings[:50]}
 
 
-# --- Группы ------------------------------------------------------------------------
-
-@router.get("/groups")
-async def list_groups(admin: dict = Depends(require_any("orders.view", "broadcast.send"))):
-    return {"groups": to_jsonable(await GroupService.list_groups())}
-
-
-@router.post("/groups")
-async def create_group(request: Request, admin: dict = Depends(require("orders.create"))):
-    data = await _json(request)
-    name = (data.get("name") or "").strip()
-    if not name or len(name) > 100:
-        raise HTTPException(400, "Название группы — от 1 до 100 символов")
-    try:
-        group = await GroupService.create_group(name)
-    except Exception:
-        raise HTTPException(400, "Группа с таким названием уже есть")
-    return {"success": True, "group": to_jsonable(group)}
-
-
-@router.put("/groups/{group_id}")
-async def update_group(group_id: int, request: Request, admin: dict = Depends(require("orders.edit"))):
-    data = await _json(request)
-    name = (data.get("name") or "").strip()
-    if not name or len(name) > 100:
-        raise HTTPException(400, "Название группы — от 1 до 100 символов")
-    try:
-        group = await GroupService.update_group(group_id, name)
-    except Exception:
-        raise HTTPException(400, "Группа с таким названием уже есть")
-    if not group:
-        raise HTTPException(404, "Группа не найдена")
-    return {"success": True, "group": to_jsonable(group)}
-
-
-@router.delete("/groups/{group_id}")
-async def delete_group(group_id: int, admin: dict = Depends(require("orders.delete"))):
-    await GroupService.delete_group(group_id)
-    return {"success": True}
-
-
-@router.get("/groups/{group_id}/orders")
-async def group_orders(group_id: int, admin: dict = Depends(require("orders.view"))):
-    return {"orders": to_jsonable(await GroupService.get_group_orders(group_id))}
-
-
-@router.post("/groups/{group_id}/orders")
-async def add_group_orders(group_id: int, request: Request, admin: dict = Depends(require("orders.edit"))):
-    ids = _order_ids(await _json(request))
-    await GroupService.add_orders_to_group(group_id, ids)
-    return {"success": True}
-
-
-@router.delete("/groups/{group_id}/orders")
-async def remove_group_orders(group_id: int, request: Request, admin: dict = Depends(require("orders.edit"))):
-    ids = _order_ids(await _json(request))
-    await GroupService.remove_orders_from_group(group_id, ids)
-    return {"success": True}
-
-
-@router.post("/groups/{group_id}/update_status")
-async def group_update_status(group_id: int, request: Request, admin: dict = Depends(require("orders.edit"))):
-    data = await _json(request)
-    status = _match_status(data.get("status"))
-    if not status:
-        raise HTTPException(400, "Выберите статус из списка")
-    ids = await GroupService.get_group_order_ids(group_id)
-    updated = await OrderService.bulk_update_order_statuses(ids, status)
-    return {"success": True, "count": updated, "total": len(ids)}

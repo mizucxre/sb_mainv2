@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import api_boxes, api_broadcast, api_orders, api_people, api_reports, api_team, pages
+from . import api_boxes, api_broadcast, api_orders, api_people, api_reports, api_sync, api_team, pages
 from .core import STATIC_DIR, NotAuthenticated, get_current_admin, render
 
 logger = logging.getLogger(__name__)
@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="SEABLUU Admin", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-for module in (pages, api_orders, api_boxes, api_people, api_broadcast, api_reports, api_team):
+for module in (pages, api_orders, api_sync, api_boxes, api_people, api_broadcast, api_reports, api_team):
     app.include_router(module.router)
 
 

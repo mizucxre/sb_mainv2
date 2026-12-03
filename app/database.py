@@ -206,6 +206,32 @@ class Database:
                     created_at TIMESTAMPTZ DEFAULT NOW()
                 )
             ''')
+            # ---- Синхронизация статусов из Telegram-группы (новые таблицы) ----
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS tg_status_posts (
+                    chat VARCHAR(100) NOT NULL,
+                    message_id INTEGER NOT NULL,
+                    order_number VARCHAR(20) NOT NULL,
+                    admin_mark VARCHAR(20),
+                    status_text TEXT,
+                    country VARCHAR(3),
+                    mapped_status VARCHAR(100),
+                    photo_url TEXT,
+                    posted_at TIMESTAMPTZ,
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    PRIMARY KEY (chat, message_id)
+                )
+            ''')
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS tg_sync_state (
+                    chat VARCHAR(100) PRIMARY KEY,
+                    last_message_id INTEGER NOT NULL DEFAULT 0,
+                    last_run_at TIMESTAMPTZ,
+                    last_run_by VARCHAR(100)
+                )
+            ''')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_tg_posts_number ON tg_status_posts(order_number, message_id DESC)')
+
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_box ON box_items(box_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_username ON box_items(lower(username))')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_events_box ON box_events(box_id, created_at)')

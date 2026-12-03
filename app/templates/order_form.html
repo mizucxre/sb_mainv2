@@ -141,19 +141,6 @@
                     </template>
                 </div>
             </div>
-
-            {% if not order %}
-            <div x-show="groups.length" x-cloak>
-                <label class="label" for="f-group">Группа <span class="font-semibold text-ink-3">· необязательно</span></label>
-                <select id="f-group" class="select" x-model="f.group_id">
-                    <option value="">Без группы</option>
-                    <template x-for="g in groups" :key="g.id">
-                        <option :value="String(g.id)" x-text="`${g.name} (${g.order_count ?? 0})`"></option>
-                    </template>
-                </select>
-                <p class="hint">Заказ сразу попадёт в выбранную группу.</p>
-            </div>
-            {% endif %}
         </section>
 
         {# ---------- Кнопки (десктоп) ---------- #}
@@ -229,9 +216,6 @@ function orderForm() {
             this.countryMode = ["KR", "CN", "JP"].includes(this.f.country) ? this.f.country : "other";
             api("/admin/api/orders/unique-notes").then((d) => (this.notes = d.notes || [])).catch(() => {});
             if (!this.isEdit) {
-                api("/admin/api/groups").then((d) => (this.groups = d.groups || [])).catch(() => {});
-                const g = new URLSearchParams(location.search).get("group_id");
-                if (g) this.f.group_id = g;
                 this.$nextTick(() => this.$refs.orderId.focus());
             } else {
                 api(`/admin/api/orders/${encodeURIComponent(this.initial.order_id)}`)
@@ -295,7 +279,6 @@ function orderForm() {
                 if (this.isEdit) {
                     d = await api(`/admin/api/orders/${encodeURIComponent(this.initial.order_id)}`, { method: "PUT", body });
                 } else {
-                    if (this.f.group_id) body.group_id = Number(this.f.group_id);
                     d = await api("/admin/api/orders/create", { method: "POST", body });
                 }
                 const id = d.order_id || body.order_id;

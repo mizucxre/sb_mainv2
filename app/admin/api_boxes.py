@@ -205,6 +205,12 @@ async def add_from_orders(box_id: int, request: Request, admin: dict = Depends(r
     return {"success": True, **result, **_summary(box, await BoxService.items(box_id))}
 
 
+@router.get("/{box_id}/order-suggestions")
+async def order_suggestions(box_id: int, q: str = "", admin: dict = Depends(require(VIEW))):
+    await _box_or_404(box_id)
+    return {"orders": to_jsonable(await BoxService.order_suggestions(box_id, q[:60]))}
+
+
 @router.post("/{box_id}/items/import")
 async def import_items(box_id: int, request: Request, admin: dict = Depends(require(EDIT))):
     """Импорт строк, скопированных из Google-таблицы. dry_run=true — только предпросмотр."""
