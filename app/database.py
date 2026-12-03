@@ -138,6 +138,79 @@ class Database:
                 )
             ''')
 
+            # ---- Коробки: общая доставка из-за рубежа в Казахстан (новые таблицы) ----
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS boxes (
+                    id SERIAL PRIMARY KEY,
+                    title VARCHAR(200) NOT NULL,
+                    token VARCHAR(32) NOT NULL UNIQUE,
+                    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+                    description TEXT,
+                    payment_details TEXT,
+                    deadline DATE,
+                    prices JSONB NOT NULL DEFAULT '[]',
+                    created_by VARCHAR(100),
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ DEFAULT NOW(),
+                    published_at TIMESTAMPTZ,
+                    closed_at TIMESTAMPTZ
+                )
+            ''')
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS box_items (
+                    id SERIAL PRIMARY KEY,
+                    box_id INTEGER NOT NULL REFERENCES boxes(id) ON DELETE CASCADE,
+                    order_label VARCHAR(60),
+                    username VARCHAR(100),
+                    positions TEXT,
+                    currency VARCHAR(3) NOT NULL DEFAULT 'KZT',
+                    amount INTEGER,
+                    amount_manual BOOLEAN NOT NULL DEFAULT FALSE,
+                    mark VARCHAR(20),
+                    status VARCHAR(20) NOT NULL DEFAULT 'unpaid',
+                    user_id BIGINT,
+                    proof_file_id TEXT,
+                    proof_kind VARCHAR(20),
+                    proof_name TEXT,
+                    claimed_at TIMESTAMPTZ,
+                    paid_at TIMESTAMPTZ,
+                    confirmed_by VARCHAR(100),
+                    reject_reason TEXT,
+                    note TEXT,
+                    position INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            ''')
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS box_events (
+                    id SERIAL PRIMARY KEY,
+                    box_id INTEGER NOT NULL REFERENCES boxes(id) ON DELETE CASCADE,
+                    item_id INTEGER,
+                    actor VARCHAR(100),
+                    action VARCHAR(40) NOT NULL,
+                    details JSONB NOT NULL DEFAULT '{}',
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            ''')
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS box_notifications (
+                    id SERIAL PRIMARY KEY,
+                    box_id INTEGER NOT NULL REFERENCES boxes(id) ON DELETE CASCADE,
+                    username VARCHAR(100) NOT NULL,
+                    kind VARCHAR(30) NOT NULL,
+                    user_id BIGINT,
+                    ok BOOLEAN NOT NULL DEFAULT FALSE,
+                    error TEXT,
+                    sent_by VARCHAR(100),
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            ''')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_box ON box_items(box_id)')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_username ON box_items(lower(username))')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_events_box ON box_events(box_id, created_at)')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_notif_box ON box_notifications(box_id, username, kind)')
+
             # Индексы для производительности
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_orders_order_id ON orders(order_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status)')

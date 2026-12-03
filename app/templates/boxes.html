@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block page_title %}Коробки{% endblock %}
+{% block content %}
+<div x-data="boxesPage()" x-init="load()">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Коробки</h1>
+            <p class="page-subtitle">Оплата доставки общей коробки в Казахстан: публичная таблица, чеки, подтверждения.</p>
+        </div>
+        {% if can("orders.edit") %}
+        <button class="btn-primary hidden sm:inline-flex" @click="openCreate()"><i class="fa-solid fa-plus"></i>Новая коробка</button>
+        <button class="fab sm:hidden" @click="openCreate()" aria-label="Новая коробка"><i class="fa-solid fa-plus"></i></button>
+        {% endif %}
+    </div>
+
+    <template x-if="claims > 0">
+        <div class="card card-pad mb-4 flex items-center gap-3 !border-star bg-star-soft">
+            <i class="fa-solid fa-receipt text-xl text-star-ink"></i>
+            <div class="flex-1 text-sm font-bold text-star-ink">
+                <span x-text="`${claims} ${plural(claims, 'оплата ждёт', 'оплаты ждут', 'оплат ждут')} проверки`"></span>
+            </div>
+        </div>
+    </template>
+
+    <template x-if="loading"><div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"><template x-for="i in 3"><div class="skeleton h-44 rounded-2xl"></div></template></div></template>
+
+    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" x-show="!loading">
+        <template x-for="b in boxes" :key="b.id">
+            <a :href="`/admin/boxes/${b.id}`" class="card card-pad block transition hover:-translate-y-0.5 hover:shadow-pop">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="truncate text-base font-extrabold" x-text="b.title"></div>
+                        <div class="mt-0.5 text-xs font-semibold text-ink-3" x-text="'создана ' + fmtDate(b.created_at) + (b.deadline ? ' · до ' + fmtDate(b.deadline) : '')"></div>
+                    </div>
+                    <span class="badge" :class="statusBadge(b.status)" x-text="statusLabel(b.status)"></span>
+                </div>
+                <div class="mt-4 space-y-2.5">
+                    <template x-for="cur in ['KZT', 'RUB']" :key="cur">
+                        <div x-show="b['due_' + cur.toLowerCase()] > 0">
+                            <div class="flex justify-between text-xs font-bold text-ink-2">
+                                <span x-text="'оплачено ' + pct(b, cur) + '%'"></span>
+                                <span class="tabular" x-text="money(b['paid_' + cur.toLowerCase()], cur) + ' из ' + money(b['due_' + cur.toLowerCase()], cur)"></span>
+                            </div>
+                            <div class="progress mt-1"><span :style="`width: ${pct(b, cur)}%`"></span></div>
+                        </div>
+                    </template>
+                </div>
+                <div class="mt-4 flex flex-wrap gap-1.5">
+                    <span class="badge badge-neutral" x-text="b.items_count + ' ' + plural(b.items_count, 'строка', 'строки', 'строк')"></span>
+                    <span class="badge badge-success" x-show="b.paid_count" x-text="b.paid_count + ' оплачено'"></span>
+                    <span class="badge badge-warn" x-show="b.claimed_count" x-text="b.claimed_count + ' на проверке'"></span>
+                </div>
+            </a>
+        </template>
+    </div>
+
+    <template x-if="!loading && !boxes.length">
+        <div class="card"><div class="empty-state">
+            <img src="/admin/static/img/jelly.webp" alt="">
+            <h3>Коробок пока нет</h3>
+            <p>Создайте коробку, добавьте разборы или вставьте строки из Google-таблицы — и отправьте ссылку в канал.</p>
+            {% if can("orders.edit") %}<button class="btn-primary mt-4" @click="openCreate()"><i class="fa-solid fa-plus"></i>Создать коробку</button>{% endif %}
+        </div></div>
+    </template>
+
+    {# создание #}
+    <div class="modal-backdrop" x-show="create.open" x-cloak x-transition.opacity @click.self="create.open = false">
+        <form class="modal" @submit.prevent="submitCreate()">
+            <div class="modal-header">
+                <div><h3 class="modal-title">Новая коробка</h3><p class="mt-1 text-sm text-ink-2">Название увидят клиенты на странице оплаты.</p></div>
+                <button type="button" class="btn-icon btn-ghost" @click="create.open = false"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <label class="label" for="boxTitle">Название</label>
+                <input id="boxTitle" x-ref="title" class="input" x-model="create.title" maxlength="200" placeholder="Например: Китай · коробка №14 · декабрь" required>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" @click="create.open = false">Отмена</button>
+                <button class="btn-primary" :disabled="create.busy || !create.title.trim()">Создать</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function boxesPage() {
+    return {
+        boxes: [], loading: true, claims: 0, create: { open: false, title: "", busy: false },
+        async load() {
+            try {
+                const [d, c] = await Promise.all([api("/admin/api/boxes"), api("/admin/api/boxes/claims")]);
+                this.boxes = d.boxes; this.claims = c.total;
+            } catch (e) { toastError(e); }
+            finally { this.loading = false; }
+        },
+        statusLabel(s) { return { draft: "черновик", published: "идёт сбор", closed: "закрыта" }[s] || s; },
+        statusBadge(s) { return { draft: "badge-neutral", published: "badge-info", closed: "badge-success" }[s]; },
+        money(v, cur) { return (v || 0).toLocaleString("ru-RU") + (cur === "RUB" ? " ₽" : " ₸"); },
+        pct(b, cur) { const due = b["due_" + cur.toLowerCase()]; return due ? Math.round(b["paid_" + cur.toLowerCase()] / due * 100) : 0; },
+        openCreate() { this.create = { open: true, title: "", busy: false }; this.$nextTick(() => this.$refs.title.focus()); },
+        async submitCreate() {
+            this.create.busy = true;
+            try {
+                const d = await api("/admin/api/boxes", { method: "POST", body: { title: this.create.title } });
+                location.href = `/admin/boxes/${d.box.id}`;
+            } catch (e) { toastError(e); this.create.busy = false; }
+        },
+    };
+}
+</script>
+{% endblock %}

@@ -172,3 +172,25 @@ async def notify_status_changed(order_ids: List[str], new_status: str):
             await send_many([s.user_id for s in subs], status_changed_text(order, new_status))
         except Exception as e:
             logger.error(f"Error sending status notifications for {order_id}: {e}")
+
+
+def start_job(kind: str, author: str, total: int, worker) -> dict:
+    """Фоновая задача с прогрессом. worker(job) — корутина, сама увеличивает job['sent'/'failed']."""
+    job_id = uuid.uuid4().hex[:12]
+    job = {"id": job_id, "kind": kind, "author": author, "total": total,
+           "sent": 0, "failed": 0, "done": False, "started_at": time.time(), "log": []}
+    _jobs[job_id] = job
+    _prune_jobs()
+
+    async def _run():
+        try:
+            await worker(job)
+        except Exception as e:
+            logger.error(f"Job {job_id} failed: {e}")
+            job["error"] = str(e)
+        finally:
+            job["done"] = True
+            job["finished_at"] = time.time()
+
+    run_in_background(_run())
+    return job

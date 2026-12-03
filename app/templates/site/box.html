@@ -1,0 +1,235 @@
+{% extends "site/_base.html" %}
+{% block title %}{{ box.title if box else "Коробка не найдена" }} · SEABLUU shoppe{% endblock %}
+{% block description %}{% if box %}Оплата доставки коробки «{{ box.title }}»: найди свой @ник, посмотри сумму и оплати.{% endif %}{% endblock %}
+{% block body_class %}doc-page{% endblock %}
+{% block nav %}<nav class="nav" aria-label="Навигация"><a href="/">о шопе</a><a href="/offer">оферта</a></nav>{% endblock %}
+
+{% set money_fmt = "{:,}" %}
+{% macro money(v, cur) -%}{{ "{:,}".format(v or 0).replace(",", " ") }} {{ "₽" if cur == "RUB" else "₸" }}{%- endmacro %}
+{% set status_label = {"unpaid": "не оплачено", "claimed": "на проверке", "paid": "оплачено"} %}
+
+{% block content %}
+<div class="wrap doc-wrap" style="padding-top: 104px; padding-bottom: 80px">
+{% if not box %}
+  <article class="paper" style="max-width: 640px; margin: 40px auto; text-align: center">
+    <span class="tape"></span>
+    <div class="mascot box-mascot" data-scene="search" aria-hidden="true" style="margin: 0 auto 10px">{% include "site/_mascot.html" %}</div>
+    <h1 style="font-size: 34px">коробка не найдена</h1>
+    <p class="lead" style="margin: 14px auto 24px">Возможно, ссылка устарела или сбор ещё не открыт. Проверь ссылку в канале или напиши нам.</p>
+    <a class="btn btn-ocean" href="https://t.me/seabluushop" target="_blank" rel="noopener">в канал SEABLUU</a>
+  </article>
+{% else %}
+  <div class="box-page" x-data>
+    {# ---------- шапка коробки ---------- #}
+    <section class="paper box-hero">
+      <span class="tape blue"></span>
+      <div class="box-hero-grid">
+        <div>
+          <span class="kicker">оплата доставки коробки</span>
+          <h1 style="margin-top: 8px">{{ box.title }}</h1>
+          {% if box.description %}<p class="lead" style="margin-top: 12px; white-space: pre-line">{{ box.description }}</p>{% endif %}
+          <div class="box-chips">
+            {% if box.status == "closed" %}
+              <span class="chip-s done">сбор завершён</span>
+            {% elif deadline %}
+              <span class="chip-s {{ 'late' if days_left is not none and days_left < 0 else ('soon' if days_left is not none and days_left <= 2 else '') }}">
+                оплатить до {{ deadline }}{% if days_left is not none %} · {% if days_left > 0 %}осталось {{ days_left }} дн.{% elif days_left == 0 %}сегодня последний день{% else %}просрочено{% endif %}{% endif %}
+              </span>
+            {% endif %}
+            <span class="chip-s">{{ totals.people }} участников · {{ totals['items'] }} позиций</span>
+          </div>
+        </div>
+        <div class="mascot box-mascot" data-scene="{{ 'party' if box.status == 'closed' else 'box' }}" aria-hidden="true">{% include "site/_mascot.html" %}</div>
+      </div>
+
+      <div class="box-progress">
+        {% for cur, t in totals.currency.items() if t.due %}
+        {% set pct = ((t.paid / t.due) * 100) | round | int if t.due else 0 %}
+        <div>
+          <div class="bp-row"><b>оплачено {{ pct }}%</b><span>{{ money(t.paid, cur) }} из {{ money(t.due, cur) }}</span></div>
+          <div class="bp-bar"><span style="width: {{ pct }}%"></span></div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    {# ---------- как оплатить ---------- #}
+    {% if box.status != "closed" %}
+    <section class="box-pay">
+      <div class="pay-steps">
+        <div class="pay-step"><span>1</span><p><b>Найди себя</b> в таблице — впиши свой @ник в поиск ниже.</p></div>
+        <div class="pay-step"><span>2</span><p><b>Переведи сумму</b> по реквизитам. Одна сумма за все твои позиции.</p></div>
+        <div class="pay-step"><span>3</span><p><b>Нажми «Я оплатил»</b> в боте и пришли чек — скрин или PDF. Админ проверит и подтвердит.</p></div>
+      </div>
+      {% if box.payment_details %}
+      <div class="pay-details">
+        <div class="kicker" style="color: var(--ocean)">реквизиты</div>
+        <pre id="payDetails">{{ box.payment_details }}</pre>
+        <button class="btn btn-sm" type="button" data-copy="#payDetails">скопировать</button>
+      </div>
+      {% endif %}
+      <a class="btn btn-pink pay-cta" href="{{ bot_link }}" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M21.5 3.5 2.8 10.7c-.9.4-.9 1.6 0 1.9l4.6 1.5 1.8 5.6c.3.8 1.3 1 1.9.4l2.6-2.5 4.8 3.5c.7.5 1.7.1 1.9-.7l3-15.2c.2-1-.8-1.9-1.9-1.7Z"/></svg>
+        я оплатил — отправить чек в бот
+      </a>
+    </section>
+    {% endif %}
+
+    {# ---------- поиск + моя сумма ---------- #}
+    <section class="box-search">
+      <label class="search-field">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="boxSearch" type="search" placeholder="твой @ник или номер разбора" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+      </label>
+      <div class="my-total" id="myTotal" hidden>
+        <div><span class="kicker" style="color: var(--ocean)">к оплате для <b id="myName"></b></span><div class="my-sum" id="mySum"></div></div>
+        <div class="my-meta" id="myMeta"></div>
+      </div>
+      <p class="no-results" id="noResults" hidden>Никого не нашли. Проверь ник — без опечаток и как в Telegram. Если тебя нет в списке, напиши админу.</p>
+    </section>
+
+    {# ---------- таблица ---------- #}
+    <section class="box-list" id="boxList">
+      {% for g in groups %}
+      <article class="box-group" data-label="{{ g.label | lower }}">
+        <header><span class="kicker">разбор</span> <b>{{ g.label }}</b></header>
+        <ul>
+          {% for it in g['items'] %}
+          <li class="box-row st-{{ it.status }}" data-user="{{ (it.username or '') | lower }}" data-amount="{{ it.amount or 0 }}" data-cur="{{ it.currency }}" data-status="{{ it.status }}">
+            <span class="br-user">@{{ it.username or "—" }}</span>
+            <span class="br-pos">{{ it.positions or "" }}</span>
+            <span class="br-sum">{{ money(it.amount, it.currency) }}</span>
+            <span class="br-st">{{ status_label[it.status] }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </article>
+      {% endfor %}
+    </section>
+
+    <p class="fine" style="color: var(--ink-2); text-align: center; margin-top: 30px">
+      Статусы обновляются после проверки админом. Оплата по <a href="/offer" style="color: var(--ocean)">публичной оферте</a>: просрочка доставки — 200 ₸ / 35 ₽ за каждый день и позицию.
+    </p>
+  </div>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .box-page { display: grid; gap: 24px; max-width: 980px; margin: 0 auto; }
+  .box-hero h1 { font-size: clamp(30px, 6vw, 48px); }
+  .box-hero-grid { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; }
+  .box-mascot { position: static !important; width: 120px !important; cursor: default; filter: none; }
+  @media (max-width: 600px) { .box-mascot { width: 86px !important; } }
+  .box-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .chip-s { padding: 7px 13px; border-radius: 999px; background: #eef6ff; border: 2px solid var(--ink); font-weight: 800; font-size: 14px; }
+  .chip-s.soon { background: #fff3cc; } .chip-s.late { background: #ffe0ea; color: #b23a66; } .chip-s.done { background: #dff5ec; }
+  .box-progress { display: grid; gap: 14px; margin-top: 24px; }
+  @media (min-width: 640px) { .box-progress { grid-template-columns: 1fr 1fr; } }
+  .bp-row { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; margin-bottom: 6px; color: var(--ink-2); }
+  .bp-row b { color: var(--ink); }
+  .bp-bar { height: 14px; border-radius: 999px; background: #e6eef9; border: 2px solid var(--ink); overflow: hidden; }
+  .bp-bar span { display: block; height: 100%; background: repeating-linear-gradient(45deg, #5cc9a7 0 10px, #4bb895 10px 20px); }
+  .box-pay { display: grid; gap: 16px; padding: 22px; border-radius: 24px; background: #fff; border: 2.5px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
+  .pay-steps { display: grid; gap: 12px; }
+  @media (min-width: 760px) { .pay-steps { grid-template-columns: repeat(3, 1fr); } }
+  .pay-step { display: flex; gap: 12px; align-items: flex-start; }
+  .pay-step span { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--aqua-2); border: 2px solid var(--ink); font-weight: 900; }
+  .pay-step p { margin: 3px 0 0; color: var(--ink-2); font-size: 15px; }
+  .pay-step b { color: var(--ink); }
+  .pay-details { position: relative; padding: 16px; border-radius: 16px; background: #fff8e6; border: 2px dashed #e1b84a; }
+  .pay-details pre { margin: 6px 0 12px; font: 800 16px/1.5 var(--font); white-space: pre-wrap; word-break: break-word; }
+  .pay-cta { width: 100%; }
+  .search-field { display: flex; align-items: center; gap: 10px; padding: 0 16px; min-height: 56px; border-radius: 18px; background: #fff; border: 2.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+  .search-field svg { width: 22px; height: 22px; flex: none; color: var(--ink-2); }
+  .search-field input { flex: 1; border: 0; outline: 0; font: 700 17px var(--font); color: var(--ink); background: transparent; min-width: 0; }
+  .my-total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px; margin-top: 16px; padding: 18px 20px; border-radius: 20px; background: var(--ocean); color: #fff; border: 2.5px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); }
+  .my-total .kicker { color: var(--aqua-2) !important; }
+  .my-sum { font-size: 34px; font-weight: 900; letter-spacing: -.02em; }
+  .my-meta { font-weight: 800; font-size: 14px; opacity: .9; }
+  .no-results { margin: 14px 4px 0; color: var(--ink-2); font-weight: 700; }
+  .box-list { display: grid; gap: 14px; }
+  @media (min-width: 860px) { .box-list { grid-template-columns: 1fr 1fr; align-items: start; } }
+  .box-group { background: var(--paper); border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: 4px 4px 0 rgb(14 35 80 / .85); overflow: hidden; }
+  .box-group header { padding: 10px 16px; border-bottom: 2px dashed #c9d8ee; display: flex; align-items: baseline; gap: 8px; }
+  .box-group header .kicker { font-size: 16px; transform: none; }
+  .box-group header b { font-size: 18px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .box-group ul { list-style: none; margin: 0; padding: 4px 0; }
+  .box-row { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "user sum" "pos st"; gap: 2px 12px; padding: 10px 16px; border-bottom: 1px solid #edf2fa; }
+  .box-row:last-child { border-bottom: 0; }
+  .br-user { grid-area: user; font-weight: 900; word-break: break-all; }
+  .br-pos { grid-area: pos; color: var(--ink-2); font-size: 14px; }
+  .br-sum { grid-area: sum; font-weight: 900; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .br-st { grid-area: st; justify-self: end; font-size: 12px; font-weight: 900; padding: 3px 9px; border-radius: 999px; background: #ffe0ea; color: #b23a66; white-space: nowrap; }
+  .st-claimed .br-st { background: #fff3cc; color: #8a6400; }
+  .st-paid .br-st { background: #dff5ec; color: #187051; }
+  .st-paid .br-sum { color: #187051; }
+  .box-row.hit { background: #eef6ff; }
+  .box-row.hidden, .box-group.hidden { display: none; }
+</style>
+<script>
+(function () {
+  var input = document.getElementById("boxSearch");
+  if (!input) return;
+  var rows = Array.prototype.slice.call(document.querySelectorAll(".box-row"));
+  var groups = Array.prototype.slice.call(document.querySelectorAll(".box-group"));
+  var my = document.getElementById("myTotal"), none = document.getElementById("noResults");
+  var fmt = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " "); };
+  function apply() {
+    var q = input.value.trim().toLowerCase().replace(/^@/, "");
+    var shown = 0, sums = {}, people = {}, cnt = { unpaid: 0, claimed: 0, paid: 0 };
+    groups.forEach(function (g) {
+      var labelHit = q && g.dataset.label.replace(/^#/, "").indexOf(q.replace(/^#/, "")) !== -1;
+      var any = false;
+      g.querySelectorAll(".box-row").forEach(function (r) {
+        var hit = !q || labelHit || r.dataset.user.indexOf(q) !== -1;
+        r.classList.toggle("hidden", !hit);
+        r.classList.toggle("hit", !!q && hit);
+        if (hit) {
+          any = true; shown++;
+          if (q && !labelHit) {
+            people[r.dataset.user] = 1;
+            cnt[r.dataset.status]++;
+            if (r.dataset.status !== "paid") sums[r.dataset.cur] = (sums[r.dataset.cur] || 0) + (+r.dataset.amount || 0);
+          }
+        }
+      });
+      g.classList.toggle("hidden", !any);
+    });
+    none.hidden = !(q && !shown);
+    var names = Object.keys(people);
+    if (q && names.length === 1) {
+      document.getElementById("myName").textContent = "@" + names[0];
+      var parts = Object.keys(sums).filter(function (c) { return sums[c]; }).map(function (c) { return fmt(sums[c]) + (c === "RUB" ? " ₽" : " ₸"); });
+      document.getElementById("mySum").textContent = parts.length ? parts.join(" + ") : "всё оплачено 💙";
+      var meta = [];
+      if (cnt.unpaid) meta.push(cnt.unpaid + " не оплачено");
+      if (cnt.claimed) meta.push(cnt.claimed + " на проверке");
+      if (cnt.paid) meta.push(cnt.paid + " оплачено");
+      document.getElementById("myMeta").textContent = meta.join(" · ");
+      my.hidden = false;
+    } else {
+      my.hidden = true;
+    }
+  }
+  input.addEventListener("input", apply);
+  var p = new URLSearchParams(location.search).get("u");
+  if (p) { input.value = p; apply(); }
+  document.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var t = document.querySelector(b.dataset.copy).textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () {
+        b.textContent = "скопировано ✓"; setTimeout(function () { b.textContent = "скопировать"; }, 1800);
+      }, function () {
+        var ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); b.textContent = "скопировано ✓"; } catch (e) {}
+        ta.remove();
+      });
+    });
+  });
+  var bar = document.getElementById("top-bar");
+  addEventListener("scroll", function () { bar.classList.toggle("is-solid", scrollY > 20); }, { passive: true });
+})();
+</script>
+{% endblock %}

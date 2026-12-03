@@ -132,6 +132,20 @@ async def group_page(request: Request, group_id: int, admin: dict = Depends(requ
     return render(request, "group_edit.html", admin, "groups", group=jsonable_encoder(group))
 
 
+@router.get("/boxes", response_class=HTMLResponse)
+async def boxes_page(request: Request, admin: dict = Depends(require("orders.view"))):
+    return render(request, "boxes.html", admin, "boxes")
+
+
+@router.get("/boxes/{box_id}", response_class=HTMLResponse)
+async def box_page(request: Request, box_id: int, admin: dict = Depends(require("orders.view"))):
+    from app.services.box_service import BoxService
+    box = await BoxService.get(box_id)
+    if not box:
+        raise HTTPException(status_code=404, detail="Коробка не найдена")
+    return render(request, "box_edit.html", admin, "boxes", box_id=box_id, box_title=box["title"])
+
+
 @router.get("/participants", response_class=HTMLResponse)
 async def participants_page(request: Request, admin: dict = Depends(require("participants.view"))):
     return render(request, "participants.html", admin, "participants")

@@ -48,6 +48,7 @@
     {"key": "dashboard", "href": "/admin/", "icon": "fa-house", "label": "Главная", "perm": None},
     {"key": "orders", "href": "/admin/orders", "icon": "fa-box", "label": "Заказы", "perm": "orders.view"},
     {"key": "groups", "href": "/admin/groups", "icon": "fa-layer-group", "label": "Группы", "perm": "orders.view"},
+    {"key": "boxes", "href": "/admin/boxes", "icon": "fa-truck-fast", "label": "Коробки", "perm": "orders.view"},
     {"key": "participants", "href": "/admin/participants", "icon": "fa-user-group", "label": "Участники", "perm": "participants.view"},
     {"key": "addresses", "href": "/admin/addresses", "icon": "fa-location-dot", "label": "Адреса", "perm": "addresses.view"},
     {"section": "Общение"},
@@ -77,6 +78,7 @@
             {% if ns.pending %}<div class="nav-section">{{ ns.pending }}</div>{% set ns.pending = None %}{% endif %}
             <a href="{{ item.href }}" class="nav-link {{ 'active' if current_page == item.key }}">
                 <i class="fa-solid {{ item.icon }} nav-icon"></i><span>{{ item.label }}</span>
+                {% if item.key == "boxes" %}<span class="ml-auto rounded-full bg-star px-2 py-0.5 text-[11px] font-black text-ocean-900" data-claims hidden></span>{% endif %}
             </a>
         {% endif %}
     {% endfor %}
@@ -237,6 +239,16 @@
     </div>
 </div>
 
+{% if can("orders.view") %}
+<script>
+    // счётчик чеков, ждущих проверки, у пункта «Коробки»
+    api("/admin/api/boxes/claims").then(function (d) {
+        document.querySelectorAll("[data-claims]").forEach(function (el) {
+            el.textContent = d.total; el.hidden = !d.total; el.title = "Чеки на проверке";
+        });
+    }).catch(function () {});
+</script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

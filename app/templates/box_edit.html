@@ -1,0 +1,716 @@
+{% extends "base.html" %}
+{% block page_title %}{{ box_title }}{% endblock %}
+{% block content %}
+<div x-data="boxPage({{ box_id }})" x-init="init()" :class="selected.length && 'pb-44 lg:pb-24'">
+    <a href="/admin/boxes" class="mb-3 inline-flex items-center gap-2 text-sm font-bold text-ink-2 hover:text-ink"><i class="fa-solid fa-arrow-left"></i>Все коробки</a>
+
+    <template x-if="!box"><div class="space-y-4"><div class="skeleton h-28 rounded-2xl"></div><div class="skeleton h-72 rounded-2xl"></div></div></template>
+
+    <template x-if="box">
+    <div>
+        {# ---------- шапка ---------- #}
+        <section class="card card-pad mb-4">
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="badge" :class="statusBadge(box.status)" x-text="statusLabel(box.status)"></span>
+                        <span class="badge badge-warn" x-show="deadlineInfo" x-text="deadlineInfo"></span>
+                    </div>
+                    <h1 class="page-title mt-2 break-words" x-text="box.title"></h1>
+                    <div class="mt-2 flex flex-wrap items-center gap-2 text-sm" x-show="box.status !== 'draft'">
+                        <span class="mono truncate rounded-lg bg-surface-3 px-2 py-1 text-ink-2" x-text="publicUrl"></span>
+                        <button class="btn-secondary btn-sm" @click="copy(publicUrl, 'Ссылка скопирована — вставьте её в пост канала')"><i class="fa-regular fa-copy"></i>Скопировать</button>
+                        <a class="btn-ghost btn-sm" :href="publicUrl" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i>Открыть</a>
+                    </div>
+                    <p class="mt-2 text-sm text-ink-2" x-show="box.status === 'draft'">Черновик не виден клиентам. Заполните строки, проверьте ошибки и опубликуйте — появится ссылка для канала.</p>
+                </div>
+                {% if can("orders.edit") %}
+                <div class="flex flex-wrap gap-2">
+                    <button class="btn-primary" x-show="box.status === 'draft'" @click="setStatus('published')"><i class="fa-solid fa-paper-plane"></i>Опубликовать</button>
+                    <button class="btn-secondary" x-show="box.status === 'published'" @click="setStatus('closed')"><i class="fa-solid fa-box-archive"></i>Закрыть сбор</button>
+                    <button class="btn-secondary" x-show="box.status === 'published'" @click="setStatus('draft')">Снять с публикации</button>
+                    <button class="btn-secondary" x-show="box.status === 'closed'" @click="setStatus('published')"><i class="fa-solid fa-rotate-left"></i>Открыть снова</button>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <template x-for="cur in ['KZT', 'RUB']" :key="cur">
+                    <div class="rounded-2xl bg-surface-2 p-3" x-show="totals.currency[cur] && totals.currency[cur].due">
+                        <div class="text-xs font-bold text-ink-3" x-text="cur === 'KZT' ? 'Тенге' : 'Рубли'"></div>
+                        <div class="mt-0.5 text-lg font-extrabold tabular" x-text="money(totals.currency[cur]?.paid, cur) + ' / ' + money(totals.currency[cur]?.due, cur)"></div>
+                        <div class="progress mt-2"><span :style="`width: ${pctCur(cur)}%`"></span></div>
+                        <div class="mt-1 text-xs font-semibold text-ink-3" x-show="totals.currency[cur]?.claimed" x-text="'на проверке ' + money(totals.currency[cur]?.claimed, cur)"></div>
+                    </div>
+                </template>
+                <div class="rounded-2xl bg-surface-2 p-3">
+                    <div class="text-xs font-bold text-ink-3">Участники</div>
+                    <div class="mt-0.5 text-lg font-extrabold tabular" x-text="totals.people + ' чел. · ' + totals.items + ' стр.'"></div>
+                </div>
+                <div class="rounded-2xl bg-surface-2 p-3">
+                    <div class="text-xs font-bold text-ink-3">Статусы</div>
+                    <div class="mt-1 flex flex-wrap gap-1">
+                        <span class="badge badge-pink" x-text="totals.counts.unpaid + ' не опл.'"></span>
+                        <span class="badge badge-warn" x-text="totals.counts.claimed + ' пров.'"></span>
+                        <span class="badge badge-success" x-text="totals.counts.paid + ' опл.'"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        {# ---------- вкладки ---------- #}
+        <div class="tabs mb-4">
+            <button class="tab" :class="tab === 'rows' && 'active'" @click="tab = 'rows'">Строки</button>
+            <button class="tab" :class="tab === 'review' && 'active'" @click="tab = 'review'">На проверке <span class="badge badge-warn ml-1" x-show="totals.counts.claimed" x-text="totals.counts.claimed"></span></button>
+            <button class="tab" :class="tab === 'notify' && 'active'" @click="tab = 'notify'">Уведомления</button>
+            <button class="tab" :class="tab === 'settings' && 'active'" @click="tab = 'settings'">Настройки</button>
+            <button class="tab" :class="tab === 'log' && 'active'" @click="tab = 'log'; loadEvents()">Журнал</button>
+        </div>
+
+        {# ================= СТРОКИ ================= #}
+        <section x-show="tab === 'rows'">
+            <template x-if="issues.length">
+                <div class="card card-pad mb-4 !border-danger/40">
+                    <div class="flex items-center gap-2 font-extrabold text-danger-ink"><i class="fa-solid fa-triangle-exclamation"></i><span x-text="`Проверьте ${issues.length} ${plural(issues.length, 'момент', 'момента', 'моментов')}` + (box.status === 'draft' ? ' перед публикацией' : '')"></span></div>
+                    <ul class="mt-2 space-y-1 text-sm">
+                        <template x-for="(is, k) in issues.slice(0, 8)" :key="k">
+                            <li class="flex items-start gap-2">
+                                <span class="dot mt-2" :class="is.level === 'error' ? 'text-danger' : 'text-star'"></span>
+                                <button class="text-left hover:underline" @click="focusRow(is.item_id)"><b x-text="rowLabel(is.item_id)"></b> — <span x-text="is.text"></span></button>
+                            </li>
+                        </template>
+                        <li x-show="issues.length > 8" class="text-ink-3" x-text="`…и ещё ${issues.length - 8}`"></li>
+                    </ul>
+                </div>
+            </template>
+
+            <div class="card card-pad mb-4 flex flex-col gap-3 2xl:flex-row 2xl:items-center">
+                <div class="input-icon flex-1">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="search" class="input" placeholder="@ник, разбор или позиция…" x-model="q" autocapitalize="none" enterkeyhint="search">
+                </div>
+                <div class="-mx-1 flex gap-2 overflow-x-auto px-1">
+                    <template x-for="f in filters" :key="f.v">
+                        <button class="chip" :class="filter === f.v && 'active'" @click="filter = f.v" x-text="f.l"></button>
+                    </template>
+                </div>
+                {% if can("orders.edit") %}
+                <div class="flex gap-2" x-show="box.status !== 'closed'">
+                    <button class="btn-secondary flex-1 sm:flex-none" @click="openOrders()"><i class="fa-solid fa-box"></i><span>Разборы</span></button>
+                    <button class="btn-secondary flex-1 sm:flex-none" @click="openImport()"><i class="fa-solid fa-table"></i><span>Из таблицы</span></button>
+                    <button class="btn-primary flex-1 sm:flex-none sm:ml-auto" @click="addEmpty()"><i class="fa-solid fa-plus"></i><span>Строка</span></button>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="card overflow-hidden">
+                {# десктоп: текстовая таблица, клик по строке — редактирование #}
+                <div class="table-wrap hidden md:block">
+                    <table class="table">
+                        <thead><tr>
+                            <th class="w-10"><input type="checkbox" class="checkbox" :checked="allSelected" @change="toggleAll($event.target.checked)"></th>
+                            <th>Разбор</th><th>@ник</th><th>Позиции</th><th class="text-right">Сумма</th><th>Статус</th>
+                        </tr></thead>
+                        <tbody>
+                            <template x-for="it in visible" :key="it.id">
+                                <tr :id="'row-' + it.id" class="cursor-pointer" @click="openEdit(it)"
+                                    :class="[selected.includes(it.id) && 'is-selected', hasError(it.id) && '!bg-danger-soft/40']">
+                                    <td @click.stop><input type="checkbox" class="checkbox" :value="it.id" x-model.number="selected"></td>
+                                    <td class="whitespace-nowrap"><span class="mr-1" x-text="it.mark || ''"></span><span class="mono font-bold" x-text="it.order_label || '—'"></span></td>
+                                    <td class="max-w-[200px] truncate font-bold" :class="!it.username && 'text-danger'" x-text="it.username ? '@' + it.username : 'нет ника'"></td>
+                                    <td class="max-w-[200px] truncate text-ink-2" x-text="it.positions || '—'"></td>
+                                    <td class="whitespace-nowrap text-right font-extrabold tabular" :class="it.amount == null && 'text-danger'">
+                                        <span x-text="it.amount == null ? 'нет суммы' : money(it.amount, it.currency)"></span>
+                                        <i class="fa-solid fa-pen ml-1 text-[10px] text-star-ink" x-show="it.amount_manual" title="Сумма задана вручную"></i>
+                                    </td>
+                                    <td class="whitespace-nowrap" @click.stop>
+                                        <span class="badge" :class="itemBadge(it.status)" x-text="itemLabel(it.status)"></span>
+                                        <button class="btn-icon btn-ghost btn-sm" x-show="it.has_proof" @click="openProof(it)" title="Чек"><i class="fa-solid fa-receipt"></i></button>
+                                        <div class="mt-0.5 max-w-[180px] truncate text-[11px] text-ink-3" x-show="it.reject_reason" x-text="'отклонено: ' + it.reject_reason"></div>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+                {# мобильные карточки #}
+                <div class="md:hidden">
+                    <template x-for="it in visible" :key="it.id">
+                        <div class="list-row !gap-0 !p-0" :id="'mrow-' + it.id" :class="[selected.includes(it.id) && 'is-selected-row', hasError(it.id) && '!bg-danger-soft/40']">
+                            <label class="flex w-12 shrink-0 items-start justify-center pt-4"><input type="checkbox" class="checkbox !h-5 !w-5" :value="it.id" x-model.number="selected"></label>
+                            <button class="min-w-0 flex-1 py-3 pr-4 text-left" @click="openEdit(it)">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="truncate font-extrabold" x-text="it.username ? '@' + it.username : 'нет ника'" :class="!it.username && 'text-danger'"></span>
+                                    <span class="whitespace-nowrap font-extrabold tabular" :class="it.amount == null && 'text-danger'" x-text="it.amount == null ? 'нет суммы' : money(it.amount, it.currency)"></span>
+                                </div>
+                                <div class="mt-0.5 flex items-center justify-between gap-2 text-sm text-ink-2">
+                                    <span class="truncate"><span class="mono" x-text="it.order_label || '—'"></span> · <span x-text="it.positions || '—'"></span></span>
+                                    <span class="badge" :class="itemBadge(it.status)" x-text="itemLabel(it.status)"></span>
+                                </div>
+                            </button>
+                        </div>
+                    </template>
+                </div>
+                <template x-if="!visible.length">
+                    <div class="empty-state">
+                        <img src="/admin/static/img/jelly.webp" alt="">
+                        <h3 x-text="items.length ? 'Ничего не нашлось' : 'Строк пока нет'"></h3>
+                        <p x-text="items.length ? 'Измените поиск или фильтр.' : 'Добавьте разборы — участники подтянутся сами, — или вставьте строки из Google-таблицы.'"></p>
+                    </div>
+                </template>
+            </div>
+        </section>
+
+        {# ================= НА ПРОВЕРКЕ ================= #}
+        <section x-show="tab === 'review'">
+            <template x-if="!claimedGroups.length">
+                <div class="card"><div class="empty-state"><img src="/admin/static/img/jelly.webp" alt=""><h3>Нечего проверять</h3><p>Когда клиент нажмёт «Я оплатил» в боте и пришлёт чек, он появится здесь.</p></div></div>
+            </template>
+            <div class="grid gap-4 xl:grid-cols-2">
+                <template x-for="g in claimedGroups" :key="g.username">
+                    <article class="card overflow-hidden">
+                        <div class="card-header">
+                            <div class="min-w-0">
+                                <a :href="'https://t.me/' + g.username" target="_blank" rel="noopener" class="truncate font-extrabold hover:text-primary" x-text="'@' + g.username"></a>
+                                <div class="text-xs text-ink-3" x-text="'чек прислан ' + timeAgo(g.claimed_at)"></div>
+                            </div>
+                            <div class="text-right text-lg font-extrabold tabular" x-text="g.total"></div>
+                        </div>
+                        <div class="grid gap-4 p-4 sm:grid-cols-[160px_1fr]">
+                            <button class="overflow-hidden rounded-xl border border-line bg-surface-2" @click="openProof(g.items[0])">
+                                <template x-if="g.items[0].proof_kind === 'photo'"><img :src="proofUrl(g.items[0])" alt="Чек" class="h-44 w-full object-cover" loading="lazy"></template>
+                                <template x-if="g.items[0].proof_kind !== 'photo'">
+                                    <div class="flex h-44 flex-col items-center justify-center gap-2 text-ink-2"><i class="fa-solid fa-file-pdf text-3xl text-danger"></i><span class="px-2 text-center text-xs font-bold" x-text="g.items[0].proof_name || 'файл'"></span></div>
+                                </template>
+                            </button>
+                            <div>
+                                <ul class="space-y-1.5 text-sm">
+                                    <template x-for="it in g.items" :key="it.id">
+                                        <li class="flex justify-between gap-2"><span><span class="mono" x-text="it.order_label"></span> · <span x-text="it.positions"></span></span><b class="tabular" x-text="money(it.amount, it.currency)"></b></li>
+                                    </template>
+                                </ul>
+                                <p class="hint">Сверьте сумму и получателя на чеке с банковской выпиской.</p>
+                                {% if can("participants.edit") %}
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    <button class="btn-primary btn-sm flex-1" @click="pay(g.items.map(i => i.id), 'confirm')"><i class="fa-solid fa-check"></i>Подтвердить</button>
+                                    <button class="btn-danger-soft btn-sm flex-1" @click="openReject(g.items.map(i => i.id), g.username)"><i class="fa-solid fa-xmark"></i>Отклонить</button>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </article>
+                </template>
+            </div>
+        </section>
+
+        {# ================= УВЕДОМЛЕНИЯ ================= #}
+        <section x-show="tab === 'notify'">
+            <div class="card card-pad mb-4 !border-star bg-star-soft text-sm font-bold text-star-ink" x-show="box.status !== 'published'">
+                <i class="fa-solid fa-circle-info"></i> Уведомления можно отправить после публикации коробки.
+            </div>
+            <div class="grid gap-4 lg:grid-cols-2">
+                <template x-for="kind in ['invoice', 'reminder']" :key="kind">
+                    <article class="card card-pad">
+                        <h3 class="section-title" x-text="kind === 'invoice' ? 'Счёт каждому участнику' : 'Напоминание неоплатившим'"></h3>
+                        <p class="mt-1 text-sm text-ink-2" x-text="kind === 'invoice'
+                            ? 'Бот пришлёт каждому его строки, сумму, реквизиты и кнопку «Я оплатил». Одному человеку счёт уходит один раз.'
+                            : 'Только тем, у кого есть неоплаченные строки. Повторно — не чаще раза в 12 часов.'"></p>
+                        <div class="mt-4 flex flex-wrap gap-2">
+                            <button class="btn-secondary btn-sm" @click="preview(kind)"><i class="fa-solid fa-eye"></i>Кому уйдёт</button>
+                            {% if can("participants.edit") %}
+                            <button class="btn-primary btn-sm" :disabled="box.status !== 'published' || sending" @click="send(kind)"><i class="fa-solid fa-paper-plane"></i>Отправить</button>
+                            {% endif %}
+                        </div>
+                        <template x-if="recips[kind]">
+                            <div class="mt-4">
+                                <div class="mb-2 flex flex-wrap gap-1.5 text-xs">
+                                    <span class="badge badge-success" x-text="recips[kind].filter(r => r.reachable).length + ' получат'"></span>
+                                    <span class="badge badge-pink" x-show="recips[kind].some(r => !r.reachable)" x-text="recips[kind].filter(r => !r.reachable).length + ' без связи с ботом'"></span>
+                                </div>
+                                <div class="max-h-64 divide-y divide-line/70 overflow-y-auto rounded-xl border border-line">
+                                    <template x-for="r in recips[kind]" :key="r.username">
+                                        <div class="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                                            <span class="truncate font-bold" :class="!r.reachable && 'text-ink-3 line-through'" x-text="'@' + r.username"></span>
+                                            <span class="flex items-center gap-2 whitespace-nowrap text-xs text-ink-3">
+                                                <span x-show="r.last_sent" x-text="'отправлено ' + timeAgo(r.last_sent)"></span>
+                                                <b class="text-ink" x-text="moneyTotals(r.totals)"></b>
+                                            </span>
+                                        </div>
+                                    </template>
+                                </div>
+                                <p class="hint">Зачёркнутые не писали боту или не заполняли адрес — напишите им лично или попросите открыть @{{ "seabluu_helper_bot" }}.</p>
+                            </div>
+                        </template>
+                    </article>
+                </template>
+            </div>
+            <template x-if="job">
+                <div class="card card-pad mt-4">
+                    <div class="flex items-center justify-between text-sm font-bold">
+                        <span x-text="job.done ? 'Рассылка завершена' : 'Отправляем…'"></span>
+                        <span class="tabular" x-text="`${job.sent} доставлено · ${job.failed} ошибок · ${job.total} всего`"></span>
+                    </div>
+                    <div class="progress mt-2"><span :style="`width: ${job.total ? Math.round((job.sent + job.failed) / job.total * 100) : 100}%`"></span></div>
+                    <template x-if="job.skipped && job.skipped.length">
+                        <details class="mt-3 text-sm"><summary class="cursor-pointer font-bold text-ink-2" x-text="`Пропущено: ${job.skipped.length}`"></summary>
+                            <ul class="mt-2 space-y-1"><template x-for="s in job.skipped" :key="s.username"><li><b x-text="'@' + s.username"></b> — <span x-text="s.reason"></span></li></template></ul>
+                        </details>
+                    </template>
+                    <template x-if="job.log && job.log.some(l => !l.ok)">
+                        <ul class="mt-2 space-y-1 text-sm text-danger-ink"><template x-for="l in job.log.filter(l => !l.ok)" :key="l.username"><li><b x-text="'@' + l.username"></b> — <span x-text="l.error"></span></li></template></ul>
+                    </template>
+                </div>
+            </template>
+        </section>
+
+        {# ================= НАСТРОЙКИ ================= #}
+        <section x-show="tab === 'settings'">
+            <form class="grid gap-4 lg:grid-cols-2" @submit.prevent="saveSettings()">
+                <div class="card card-pad space-y-4">
+                    <div><label class="label">Название</label><input class="input" x-model="form.title" maxlength="200" :disabled="!canEdit"></div>
+                    <div><label class="label">Описание для клиентов</label><textarea class="textarea" x-model="form.description" placeholder="Например: коробка из Китая, приедет в Астану ~20 декабря" :disabled="!canEdit"></textarea></div>
+                    <div><label class="label">Оплатить до</label><input class="input" type="date" x-model="form.deadline" :disabled="!canEdit"></div>
+                    <div><label class="label">Реквизиты</label><textarea class="textarea" x-model="form.payment_details" placeholder="Kaspi: 8 7xx xxx xx xx (Имя Ф.)&#10;Для РФ: Сбербанк …" :disabled="!canEdit"></textarea><p class="hint">Показываются на публичной странице и в сообщении бота.</p></div>
+                </div>
+                <div class="card card-pad">
+                    <h3 class="section-title">Прайс за позицию</h3>
+                    <p class="mt-1 text-sm text-ink-2">Сумма строки = количество из «Позиций» × цена. Например «3 карты» × 500 ₸. Строки с ручной суммой не пересчитываются.</p>
+                    <div class="mt-4 space-y-2">
+                        <template x-for="(p, i) in form.prices" :key="i">
+                            <div class="grid grid-cols-[1fr_88px_88px_40px] gap-2">
+                                <input class="input" x-model="p.name" placeholder="карта" :disabled="!canEdit">
+                                <input class="input tabular" inputmode="numeric" x-model="p.kzt" placeholder="₸" :disabled="!canEdit">
+                                <input class="input tabular" inputmode="numeric" x-model="p.rub" placeholder="₽" :disabled="!canEdit">
+                                <button type="button" class="btn-icon btn-ghost" @click="form.prices.splice(i, 1)" :disabled="!canEdit" aria-label="Удалить"><i class="fa-solid fa-trash-can"></i></button>
+                            </div>
+                        </template>
+                    </div>
+                    <button type="button" class="btn-ghost btn-sm mt-2" @click="form.prices.push({ name: '', kzt: '', rub: '' })" :disabled="!canEdit"><i class="fa-solid fa-plus"></i>Позиция</button>
+                    <p class="hint">Название ищется в тексте позиции: «карт» найдёт «1 карта», «3 карты».</p>
+                </div>
+                {% if can("orders.edit") %}
+                <div class="lg:col-span-2 flex flex-wrap justify-between gap-2">
+                    <button type="button" class="btn-danger-soft" x-show="box.status === 'draft'" @click="removeBox()"><i class="fa-solid fa-trash-can"></i>Удалить черновик</button>
+                    <button class="btn-primary ml-auto" :disabled="saving"><i class="fa-solid fa-floppy-disk"></i>Сохранить</button>
+                </div>
+                {% endif %}
+            </form>
+        </section>
+
+        {# ================= ЖУРНАЛ ================= #}
+        <section x-show="tab === 'log'">
+            <div class="card">
+                <template x-if="!events.length"><div class="p-6 text-center text-sm text-ink-3">Событий пока нет</div></template>
+                <ul class="divide-y divide-line/70">
+                    <template x-for="e in events" :key="e.id">
+                        <li class="flex gap-3 px-4 py-3 text-sm">
+                            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface-3"><i class="fa-solid" :class="eventIcon(e.action)"></i></span>
+                            <div class="min-w-0 flex-1">
+                                <div><b x-text="e.actor"></b> <span x-text="eventText(e)"></span></div>
+                                <div class="text-xs text-ink-3" x-text="fmtDateTime(e.created_at)"></div>
+                            </div>
+                        </li>
+                    </template>
+                </ul>
+            </div>
+        </section>
+    </div>
+    </template>
+
+    {# ---------- массовые действия ---------- #}
+    <div class="fixed inset-x-0 bottom-[72px] z-40 flex justify-center px-3 lg:bottom-6 lg:pl-[264px]" x-show="selected.length && tab === 'rows'" x-cloak x-transition>
+        <div class="flex w-full max-w-3xl flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-3 shadow-pop">
+            <span class="badge badge-info tabular" x-text="selected.length"></span>
+            <span class="text-sm font-bold" x-text="plural(selected.length, 'строка', 'строки', 'строк')"></span>
+            <button class="btn-ghost btn-sm" @click="selected = []">Снять</button>
+            <div class="ml-auto flex flex-wrap gap-2">
+                {% if can("participants.edit") %}
+                <button class="btn-primary btn-sm" @click="pay(selected, 'confirm')"><i class="fa-solid fa-check"></i>Оплачено</button>
+                <button class="btn-secondary btn-sm" @click="pay(selected, 'reset')">Не оплачено</button>
+                {% endif %}
+                {% if can("orders.edit") %}
+                <button class="btn-danger-soft btn-sm" @click="removeRows()"><i class="fa-solid fa-trash-can"></i></button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# ---------- модалка: разборы ---------- #}
+    <div class="modal-backdrop" x-show="ordersModal.open" x-cloak x-transition.opacity @click.self="ordersModal.open = false">
+        <div class="modal sm:max-w-xl">
+            <div class="modal-header">
+                <div><h3 class="modal-title">Добавить разборы</h3><p class="mt-1 text-sm text-ink-2">Участники выбранных разборов станут строками коробки. Позиции и суммы потом поправите.</p></div>
+                <button class="btn-icon btn-ghost" @click="ordersModal.open = false"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body space-y-3">
+                <select class="select" x-model="ordersModal.group" @change="loadGroupOrders()">
+                    <option value="">— добавить всю группу —</option>
+                    <template x-for="g in groups" :key="g.id"><option :value="g.id" x-text="`${g.name} (${g.order_count || 0})`"></option></template>
+                </select>
+                <div class="input-icon"><i class="fa-solid fa-magnifying-glass"></i>
+                    <input class="input" placeholder="Номер разбора или @ник" x-model="ordersModal.q" @input="searchOrders()" autocapitalize="none"></div>
+                <div class="max-h-72 divide-y divide-line/70 overflow-y-auto rounded-xl border border-line">
+                    <template x-for="o in ordersModal.results" :key="o.order_id">
+                        <label class="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
+                            <input type="checkbox" class="checkbox" :value="o.order_id" x-model="ordersModal.picked">
+                            <span class="country-tag" :data-c="o.country" x-text="o.country"></span>
+                            <span class="mono font-bold" x-text="o.order_id"></span>
+                            <span class="truncate text-xs text-ink-3" x-text="o.client_name"></span>
+                        </label>
+                    </template>
+                    <div class="p-4 text-center text-sm text-ink-3" x-show="!ordersModal.results.length">Начните вводить номер или выберите группу</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" @click="ordersModal.open = false">Отмена</button>
+                <button class="btn-primary" :disabled="!ordersModal.picked.length || ordersModal.busy" @click="addOrders()" x-text="`Добавить ${ordersModal.picked.length || ''}`"></button>
+            </div>
+        </div>
+    </div>
+
+    {# ---------- модалка: импорт ---------- #}
+    <div class="modal-backdrop" x-show="importModal.open" x-cloak x-transition.opacity @click.self="importModal.open = false">
+        <div class="modal sm:max-w-2xl">
+            <div class="modal-header">
+                <div><h3 class="modal-title">Вставить из Google-таблицы</h3><p class="mt-1 text-sm text-ink-2">Выделите строки в таблице (знак · номер · @ник · позиции · ₸ · ₽ · статус), скопируйте и вставьте сюда. Статусы «Оплачено» тоже перенесутся.</p></div>
+                <button class="btn-icon btn-ghost" @click="importModal.open = false"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <textarea class="textarea mono !min-h-[160px] !text-xs" x-model="importModal.text" placeholder="🐧	#2413	@username	1 карта	500		Оплачено" @input.debounce.400ms="previewImport()"></textarea>
+                <template x-if="importModal.rows.length">
+                    <div class="mt-3">
+                        <div class="mb-2 text-sm font-bold" x-text="`Распознано строк: ${importModal.rows.length}`"></div>
+                        <div class="max-h-56 overflow-auto rounded-xl border border-line text-xs">
+                            <table class="table"><tbody>
+                                <template x-for="(r, i) in importModal.rows.slice(0, 50)" :key="i">
+                                    <tr><td x-text="r.mark || ''"></td><td class="mono" x-text="r.order_label"></td><td x-text="r.username"></td><td x-text="r.positions"></td><td class="tabular" x-text="r.amount == null ? '—' : money(r.amount, r.currency)"></td><td x-text="itemLabel(r.status)"></td></tr>
+                                </template>
+                            </tbody></table>
+                        </div>
+                    </div>
+                </template>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" @click="importModal.open = false">Отмена</button>
+                <button class="btn-primary" :disabled="!importModal.rows.length || importModal.busy" @click="applyImport()" x-text="`Добавить ${importModal.rows.length || ''}`"></button>
+            </div>
+        </div>
+    </div>
+
+    {# ---------- модалка: строка (телефон) ---------- #}
+    <div class="modal-backdrop" x-show="edit.open" x-cloak x-transition.opacity @click.self="edit.open = false">
+        <form class="modal" @submit.prevent="saveEdit()">
+            <div class="modal-header"><h3 class="modal-title">Строка коробки</h3><button type="button" class="btn-icon btn-ghost" @click="edit.open = false"><i class="fa-solid fa-xmark"></i></button></div>
+            <div class="modal-body grid grid-cols-2 gap-3">
+                <div><label class="label">Разбор</label><input class="input mono" x-model="edit.f.order_label" :disabled="!canEdit"></div>
+                <div><label class="label">Знак админа</label><input class="input" x-model="edit.f.mark" :disabled="!canEdit"></div>
+                <div class="col-span-2"><label class="label">@ник</label><input class="input" x-model="edit.f.username" autocapitalize="none" :disabled="!canEdit"></div>
+                <div class="col-span-2"><label class="label">Позиции</label><input class="input" x-model="edit.f.positions" placeholder="1 карта" :disabled="!canEdit"></div>
+                <div><label class="label">Валюта</label><select class="select" x-model="edit.f.currency" :disabled="!canEdit"><option value="KZT">₸ тенге</option><option value="RUB">₽ рубли</option></select></div>
+                <div><label class="label">Сумма</label><input class="input tabular" inputmode="numeric" x-model="edit.f.amount" placeholder="авто" :disabled="!canEdit"></div>
+                <p class="hint col-span-2">Пустая сумма — посчитается по прайсу коробки.</p>
+                <div class="col-span-2 flex flex-wrap items-center gap-2" x-show="edit.item">
+                    <span class="badge" :class="itemBadge(edit.item?.status)" x-text="itemLabel(edit.item?.status)"></span>
+                    <button type="button" class="btn-ghost btn-sm" x-show="edit.item?.has_proof" @click="openProof(edit.item)"><i class="fa-solid fa-receipt"></i>Чек</button>
+                    {% if can("participants.edit") %}
+                    <button type="button" class="btn-secondary btn-sm ml-auto" x-show="edit.item?.status !== 'paid'" @click="pay([edit.item.id], 'confirm'); edit.open = false">Оплачено</button>
+                    <button type="button" class="btn-secondary btn-sm ml-auto" x-show="edit.item?.status === 'paid'" @click="pay([edit.item.id], 'reset'); edit.open = false">Снять оплату</button>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" @click="edit.open = false">Закрыть</button>
+                <button class="btn-primary" x-show="canEdit">Сохранить</button>
+            </div>
+        </form>
+    </div>
+
+    {# ---------- модалка: отклонение ---------- #}
+    <div class="modal-backdrop" x-show="reject.open" x-cloak x-transition.opacity @click.self="reject.open = false">
+        <form class="modal" @submit.prevent="submitReject()">
+            <div class="modal-header"><div><h3 class="modal-title" x-text="'Отклонить оплату @' + reject.username"></h3><p class="mt-1 text-sm text-ink-2">Клиент получит сообщение с причиной и сможет прислать чек заново.</p></div></div>
+            <div class="modal-body">
+                <div class="mb-2 flex flex-wrap gap-1.5">
+                    <template x-for="r in ['Сумма не совпадает', 'Не вижу перевод', 'Чек нечитаемый', 'Оплата за другую коробку']" :key="r">
+                        <button type="button" class="chip" @click="reject.reason = r" x-text="r"></button>
+                    </template>
+                </div>
+                <textarea class="textarea" x-model="reject.reason" placeholder="Причина" required></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" @click="reject.open = false">Отмена</button>
+                <button class="btn-danger" :disabled="!reject.reason.trim()">Отклонить</button>
+            </div>
+        </form>
+    </div>
+
+    {# ---------- просмотр чека ---------- #}
+    <div class="modal-backdrop" x-show="proof.open" x-cloak x-transition.opacity @click.self="proof.open = false">
+        <div class="modal sm:max-w-2xl">
+            <div class="modal-header"><h3 class="modal-title">Чек</h3><button class="btn-icon btn-ghost" @click="proof.open = false"><i class="fa-solid fa-xmark"></i></button></div>
+            <div class="modal-body">
+                <template x-if="proof.item && proof.item.proof_kind === 'photo'"><img :src="proofUrl(proof.item)" alt="Чек" class="mx-auto max-h-[70vh] rounded-xl"></template>
+                <template x-if="proof.item && proof.item.proof_kind !== 'photo'">
+                    <div class="text-center"><i class="fa-solid fa-file-lines text-4xl text-ink-3"></i><p class="mt-2 font-bold" x-text="proof.item.proof_name"></p>
+                    <a class="btn-primary mt-3" :href="proofUrl(proof.item)" target="_blank" rel="noopener">Открыть файл</a></div>
+                </template>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function boxPage(boxId) {
+    return {
+        boxId, box: null, items: [], totals: { currency: {}, counts: { unpaid: 0, claimed: 0, paid: 0 }, people: 0, items: 0 },
+        issues: [], publicUrl: "", tab: "rows", q: "", filter: "all", selected: [], events: [],
+        canEdit: can("orders.edit"),
+        filters: [{ v: "all", l: "Все" }, { v: "unpaid", l: "Не оплачено" }, { v: "claimed", l: "На проверке" }, { v: "paid", l: "Оплачено" }, { v: "issues", l: "С ошибками" }],
+        form: { title: "", description: "", deadline: "", payment_details: "", prices: [] }, saving: false,
+        groups: [], ordersModal: { open: false, q: "", group: "", results: [], picked: [], busy: false },
+        importModal: { open: false, text: "", rows: [], busy: false },
+        edit: { open: false, item: null, f: {} }, reject: { open: false, ids: [], username: "", reason: "" },
+        proof: { open: false, item: null }, recips: {}, job: null, sending: false,
+
+        async init() {
+            const t = new URLSearchParams(location.search).get("tab");
+            if (t) this.tab = t;
+            await this.load();
+            if (this.totals.counts.claimed && !t) this.tab = "review";
+        },
+        apply(d) {
+            this.box = d.box; this.items = d.items; this.totals = d.totals; this.issues = d.issues; this.publicUrl = d.public_url;
+            this.form = {
+                title: d.box.title, description: d.box.description || "", deadline: d.box.deadline || "",
+                payment_details: d.box.payment_details || "", prices: (d.box.prices || []).map((p) => ({ ...p })),
+            };
+            const ids = new Set(this.items.map((i) => i.id));
+            this.selected = this.selected.filter((id) => ids.has(id));
+        },
+        async load() { try { this.apply(await api(`/admin/api/boxes/${this.boxId}`)); } catch (e) { toastError(e); } },
+
+        // ---------- отображение ----------
+        statusLabel(s) { return { draft: "черновик", published: "идёт сбор", closed: "закрыта" }[s] || s; },
+        statusBadge(s) { return { draft: "badge-neutral", published: "badge-info", closed: "badge-success" }[s]; },
+        itemLabel(s) { return { unpaid: "не оплачено", claimed: "на проверке", paid: "оплачено" }[s] || s; },
+        itemBadge(s) { return { unpaid: "badge-pink", claimed: "badge-warn", paid: "badge-success" }[s]; },
+        money(v, cur) { return (v || 0).toLocaleString("ru-RU") + (cur === "RUB" ? " ₽" : " ₸"); },
+        moneyTotals(t) { const p = Object.entries(t || {}).filter(([, v]) => v).map(([c, v]) => this.money(v, c)); return p.length ? p.join(" + ") : "оплачено"; },
+        pctCur(cur) { const t = this.totals.currency[cur]; return t && t.due ? Math.round(t.paid / t.due * 100) : 0; },
+        get deadlineInfo() {
+            if (!this.box?.deadline || this.box.status === "closed") return "";
+            const days = Math.round((new Date(this.box.deadline) - new Date(new Date().toDateString())) / 864e5);
+            return days < 0 ? `дедлайн прошёл ${-days} дн. назад` : days === 0 ? "дедлайн сегодня" : `до дедлайна ${days} дн.`;
+        },
+        hasError(id) { return this.issues.some((i) => i.item_id === id && i.level === "error"); },
+        rowLabel(id) { const it = this.items.find((i) => i.id === id); return it ? `${it.order_label || "—"} ${it.username ? "@" + it.username : ""}` : "строка"; },
+        get visible() {
+            const q = this.q.trim().toLowerCase().replace(/^@/, "");
+            const bad = new Set(this.issues.map((i) => i.item_id));
+            return this.items.filter((it) => {
+                if (this.filter === "issues" ? !bad.has(it.id) : this.filter !== "all" && it.status !== this.filter) return false;
+                if (!q) return true;
+                return [it.username, it.order_label, it.positions].some((v) => (v || "").toLowerCase().includes(q));
+            });
+        },
+        get allSelected() { return this.visible.length > 0 && this.visible.every((i) => this.selected.includes(i.id)); },
+        toggleAll(on) { const ids = this.visible.map((i) => i.id); this.selected = on ? [...new Set([...this.selected, ...ids])] : this.selected.filter((id) => !ids.includes(id)); },
+        focusRow(id) {
+            this.filter = "all"; this.q = "";
+            this.$nextTick(() => { const el = document.getElementById("row-" + id) || document.getElementById("mrow-" + id); el && el.scrollIntoView({ behavior: "smooth", block: "center" }); });
+        },
+        get claimedGroups() {
+            const map = {};
+            this.items.filter((i) => i.status === "claimed").forEach((it) => {
+                const g = (map[it.username] ||= { username: it.username, items: [], claimed_at: it.claimed_at, sums: {} });
+                g.items.push(it); g.sums[it.currency] = (g.sums[it.currency] || 0) + (it.amount || 0);
+            });
+            return Object.values(map).map((g) => ({ ...g, total: this.moneyTotals(g.sums) }));
+        },
+        proofUrl(it) { return `/admin/api/boxes/items/${it.id}/proof`; },
+        openProof(it) { this.proof = { open: true, item: it }; },
+        copy(text, msg) { navigator.clipboard?.writeText(text).then(() => toast(msg), () => toast(text, "info")); },
+
+        // ---------- строки ----------
+        async save(it, field, value) {
+            if (field === "amount") value = String(value).replace(/[^\d]/g, "");
+            try {
+                const d = await api(`/admin/api/boxes/items/${it.id}`, { method: "PUT", body: { [field]: value } });
+                Object.assign(it, d.item);
+                await this.refreshMeta();
+            } catch (e) { toastError(e); }
+        },
+        async refreshMeta() { const d = await api(`/admin/api/boxes/${this.boxId}`); this.totals = d.totals; this.issues = d.issues; },
+        async addEmpty() {
+            try { this.apply(await api(`/admin/api/boxes/${this.boxId}/items`, { method: "POST", body: { rows: [{ positions: "1 карта" }] } })); toast("Строка добавлена — заполните ник и разбор"); this.filter = "all"; }
+            catch (e) { toastError(e); }
+        },
+        openEdit(it) { this.edit = { open: true, item: it, f: { order_label: it.order_label || "", mark: it.mark || "", username: it.username ? "@" + it.username : "", positions: it.positions || "", currency: it.currency, amount: it.amount_manual ? it.amount : "" } }; },
+        async saveEdit() {
+            try {
+                const d = await api(`/admin/api/boxes/items/${this.edit.item.id}`, { method: "PUT", body: { ...this.edit.f, amount: String(this.edit.f.amount ?? "").replace(/[^\d]/g, "") } });
+                Object.assign(this.edit.item, d.item); this.edit.open = false; toast("Сохранено"); await this.refreshMeta();
+            } catch (e) { toastError(e); }
+        },
+        async removeRows() {
+            const n = this.selected.length;
+            if (!(await confirmAction({ title: `Удалить ${n} ${plural(n, "строку", "строки", "строк")}?`, message: "Удаление попадёт в журнал коробки.", confirmText: "Удалить", danger: true }))) return;
+            try { this.apply(await api(`/admin/api/boxes/${this.boxId}/items/delete`, { method: "POST", body: { item_ids: this.selected } })); this.selected = []; toast("Удалено"); }
+            catch (e) { toastError(e); }
+        },
+        async pay(ids, action) {
+            const n = ids.length;
+            if (action === "confirm") {
+                const list = this.items.filter((i) => ids.includes(i.id));
+                const noProof = list.filter((i) => !i.has_proof).length;
+                const ok = await confirmAction({
+                    title: `Отметить оплаченными: ${n} ${plural(n, "строку", "строки", "строк")}?`,
+                    message: (noProof ? `У ${noProof} нет чека — убедитесь, что деньги пришли. ` : "") + "Клиенты получат подтверждение в боте.",
+                    confirmText: "Подтвердить оплату",
+                });
+                if (!ok) return;
+            } else if (action === "reset") {
+                if (!(await confirmAction({ title: "Снять отметку об оплате?", message: "Строки вернутся в «не оплачено». Клиенту ничего не придёт.", confirmText: "Снять" }))) return;
+            }
+            try {
+                const d = await api(`/admin/api/boxes/${this.boxId}/payments`, { method: "POST", body: { item_ids: ids, action } });
+                this.apply(d); this.selected = [];
+                toast(action === "confirm" ? `Подтверждено: ${d.changed}` : `Изменено: ${d.changed}`);
+            } catch (e) { toastError(e); }
+        },
+        openReject(ids, username) { this.reject = { open: true, ids, username, reason: "" }; },
+        async submitReject() {
+            try {
+                this.apply(await api(`/admin/api/boxes/${this.boxId}/payments`, { method: "POST", body: { item_ids: this.reject.ids, action: "reject", reason: this.reject.reason } }));
+                this.reject.open = false; toast("Оплата отклонена, клиент получит причину");
+            } catch (e) { toastError(e); }
+        },
+
+        // ---------- разборы / импорт ----------
+        async openOrders() {
+            this.ordersModal = { open: true, q: "", group: "", results: [], picked: [], busy: false };
+            if (!this.groups.length) api("/admin/api/groups").then((d) => (this.groups = d.groups)).catch(() => {});
+        },
+        searchOrders() {
+            clearTimeout(this._searchTimer);
+            this._searchTimer = setTimeout(async () => {
+                const q = this.ordersModal.q.trim();
+                if (!q) { this.ordersModal.results = []; return; }
+                try { this.ordersModal.results = (await api(`/admin/api/orders?search=${encodeURIComponent(q)}&limit=30`)).orders; } catch (e) { toastError(e); }
+            }, 300);
+        },
+        async loadGroupOrders() {
+            if (!this.ordersModal.group) return;
+            try {
+                const d = await api(`/admin/api/groups/${this.ordersModal.group}/orders`);
+                this.ordersModal.results = d.orders;
+                this.ordersModal.picked = d.orders.map((o) => o.order_id);
+            } catch (e) { toastError(e); }
+        },
+        async addOrders() {
+            this.ordersModal.busy = true;
+            try {
+                const d = await api(`/admin/api/boxes/${this.boxId}/items/from-orders`, { method: "POST", body: { order_ids: this.ordersModal.picked } });
+                this.apply(d); this.ordersModal.open = false;
+                toast(`Добавлено строк: ${d.added}` + (d.skipped ? `, уже были: ${d.skipped}` : ""));
+            } catch (e) { toastError(e); }
+            finally { this.ordersModal.busy = false; }
+        },
+        openImport() { this.importModal = { open: true, text: "", rows: [], busy: false }; },
+        async previewImport() {
+            if (!this.importModal.text.trim()) { this.importModal.rows = []; return; }
+            try { this.importModal.rows = (await api(`/admin/api/boxes/${this.boxId}/items/import`, { method: "POST", body: { text: this.importModal.text, dry_run: true } })).rows; }
+            catch (e) { this.importModal.rows = []; }
+        },
+        async applyImport() {
+            this.importModal.busy = true;
+            try {
+                const d = await api(`/admin/api/boxes/${this.boxId}/items/import`, { method: "POST", body: { text: this.importModal.text, dry_run: false } });
+                this.apply(d); this.importModal.open = false;
+                toast(`Импортировано: ${d.added}` + (d.skipped ? `, пропущено дублей: ${d.skipped}` : ""));
+            } catch (e) { toastError(e); }
+            finally { this.importModal.busy = false; }
+        },
+
+        // ---------- статус / настройки ----------
+        async setStatus(status) {
+            const texts = {
+                published: ["Опубликовать коробку?", "Появится публичная ссылка для канала. После этого можно отправить счета в боте.", "Опубликовать"],
+                closed: ["Закрыть сбор?", "Страница останется доступна только для просмотра, отметить оплату в боте будет нельзя.", "Закрыть"],
+                draft: ["Снять с публикации?", "Ссылка перестанет открываться у клиентов.", "Снять"],
+            }[status];
+            if (texts && !(await confirmAction({ title: texts[0], message: texts[1], confirmText: texts[2] }))) return;
+            try { this.apply(await api(`/admin/api/boxes/${this.boxId}/status`, { method: "POST", body: { status } })); toast("Готово"); }
+            catch (e) { toastError(e); if (status === "published") { this.tab = "rows"; this.filter = "issues"; } }
+        },
+        async saveSettings() {
+            this.saving = true;
+            try { this.apply(await api(`/admin/api/boxes/${this.boxId}`, { method: "PUT", body: this.form })); toast("Сохранено, суммы пересчитаны"); }
+            catch (e) { toastError(e); }
+            finally { this.saving = false; }
+        },
+        async removeBox() {
+            if (!(await confirmAction({ title: "Удалить черновик?", message: "Все строки коробки удалятся.", confirmText: "Удалить", danger: true }))) return;
+            try { await api(`/admin/api/boxes/${this.boxId}`, { method: "DELETE" }); location.href = "/admin/boxes"; } catch (e) { toastError(e); }
+        },
+
+        // ---------- уведомления ----------
+        async preview(kind) {
+            try { this.recips = { ...this.recips, [kind]: (await api(`/admin/api/boxes/${this.boxId}/recipients?kind=${kind}`)).recipients }; }
+            catch (e) { toastError(e); }
+        },
+        async send(kind) {
+            await this.preview(kind);
+            const list = this.recips[kind] || [];
+            const reach = list.filter((r) => r.reachable).length;
+            const ok = await confirmAction({
+                title: kind === "invoice" ? `Отправить счета (${reach})?` : `Напомнить неоплатившим (${reach})?`,
+                message: "Тем, кому уже отправляли, повторно не уйдёт. " + (list.length - reach ? `${list.length - reach} без связи с ботом — им напишите вручную.` : ""),
+                confirmText: "Отправить",
+            });
+            if (!ok) return;
+            this.sending = true;
+            try {
+                this.job = (await api(`/admin/api/boxes/${this.boxId}/notify`, { method: "POST", body: { kind } })).job;
+                this.poll();
+            } catch (e) { toastError(e); this.sending = false; }
+        },
+        async poll() {
+            if (!this.job || this.job.done) { this.sending = false; if (this.job) toast(`Готово: доставлено ${this.job.sent}`); return; }
+            await new Promise((r) => setTimeout(r, 1200));
+            try { this.job = (await api(`/admin/api/boxes/jobs/${this.job.id}`)).job; } catch (e) { this.sending = false; return; }
+            this.poll();
+        },
+
+        // ---------- журнал ----------
+        async loadEvents() { try { this.events = (await api(`/admin/api/boxes/${this.boxId}/events`)).events; } catch (e) { toastError(e); } },
+        eventIcon(a) {
+            return { box_created: "fa-box", box_published: "fa-paper-plane", box_closed: "fa-box-archive", box_draft: "fa-eye-slash", box_updated: "fa-sliders",
+                items_added: "fa-plus", items_deleted: "fa-trash-can", item_updated: "fa-pen", payment_claimed: "fa-receipt",
+                payment_confirmed: "fa-check", payment_rejected: "fa-xmark", payment_reset: "fa-rotate-left" }[a] || "fa-circle";
+        },
+        eventText(e) {
+            const d = e.details || {};
+            const money = d.amount != null ? ` (${this.money(d.amount, d.currency)})` : "";
+            switch (e.action) {
+                case "box_created": return "создал(а) коробку";
+                case "box_published": return "опубликовал(а) коробку";
+                case "box_closed": return "закрыл(а) сбор";
+                case "box_draft": return "снял(а) коробку с публикации";
+                case "box_updated": return "изменил(а) настройки: " + (d.fields || []).join(", ");
+                case "items_added": return `добавил(а) строки: ${d.added}` + (d.skipped ? `, пропущено дублей ${d.skipped}` : "") + ({ orders: " из разборов", sheet: " из таблицы" }[d.source] || "");
+                case "items_deleted": return "удалил(а) строки: " + (d.items || []).map((i) => `${i.order_label || "—"} @${i.username || "?"}`).join(", ");
+                case "item_updated": return "изменил(а) строку: " + Object.keys(d.after || {}).map((k) => `${k}: «${(d.before || {})[k] ?? "—"}» → «${d.after[k] ?? "—"}»`).join("; ") + (d.after_publish ? " · после публикации" : "");
+                case "payment_claimed": return "прислал(а) чек об оплате";
+                case "payment_confirmed": return `подтвердил(а) оплату @${d.username}${money}`;
+                case "payment_rejected": return `отклонил(а) оплату @${d.username}${money}: ${d.reason}`;
+                case "payment_reset": return `снял(а) отметку оплаты @${d.username}${money}`;
+                default: return e.action;
+            }
+        },
+    };
+}
+</script>
+{% endblock %}
