@@ -45,10 +45,17 @@
           листай вниз — ныряем вместе
         </a>
       </div>
-      <div class="logo-card reveal">
-        <span class="tape blue"></span>
-        <img src="/static/img/logo.webp" width="640" height="640" alt="Логотип SEABLUU shoppe">
-        <span class="note">коробки едут в Астану!</span>
+      <div class="hero-photos reveal">
+        <figure class="polaroid p-main" data-zoom>
+          <span class="tape blue"></span>
+          <img src="/static/site/photos/albums.webp" width="1100" height="825" alt="Альбомы и фотокарты из разбора" decoding="async">
+          <figcaption>свежий разбор приехал ✿</figcaption>
+        </figure>
+        <figure class="polaroid p-side" data-zoom>
+          <span class="tape"></span>
+          <img src="/static/site/photos/toploader.webp" width="940" height="756" alt="Фотокарта в топлоадере в руке покупательницы" decoding="async">
+          <figcaption>доехала!</figcaption>
+        </figure>
       </div>
     </div>
   </div>
@@ -66,19 +73,19 @@
     <div class="stickers cols-3">
       <article class="sticker reveal">
         <span class="tape"></span>
-        <div class="ico"><svg viewBox="0 0 32 32" fill="none" stroke="#0e2350" stroke-width="2.5" stroke-linejoin="round"><rect x="5" y="7" width="22" height="18" rx="3"/><path d="M16 7v18M5 16h22"/></svg></div>
+        <img class="sticker-photo" data-zoom src="/static/site/photos/cards-kr.webp" width="1100" height="825" alt="Фотокарты tripleS из разбора" loading="lazy" decoding="async">
         <h3>разборы</h3>
         <p>Общий заказ: набор делится между участниками, и каждый платит только за свою позицию — карту, альбом или мерч.</p>
       </article>
       <article class="sticker reveal">
         <span class="tape yellow"></span>
-        <div class="ico" style="background:#fdf3d3"><svg viewBox="0 0 32 32" fill="none" stroke="#0e2350" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 27s-10-6-10-13a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 7-10 13-10 13z"/></svg></div>
+        <img class="sticker-photo" data-zoom src="/static/site/photos/album-meovv.webp" width="964" height="940" alt="Альбом MEOVV в плёнке" loading="lazy" decoding="async">
         <h3>личный заказ</h3>
         <p>Хочешь конкретную вещь из Кореи, Китая, Японии или США — оформим выкуп лично под тебя.</p>
       </article>
       <article class="sticker reveal">
         <span class="tape blue"></span>
-        <div class="ico" style="background:#fde3ec"><svg viewBox="0 0 32 32" fill="none" stroke="#0e2350" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l3.4 7 7.6 1.1-5.5 5.4 1.3 7.6L16 21.5l-6.8 3.6 1.3-7.6L5 12.1l7.6-1.1z"/></svg></div>
+        <img class="sticker-photo" data-zoom src="/static/site/photos/plush.webp" width="530" height="522" alt="Плюшевые игрушки-персонажи" loading="lazy" decoding="async">
         <h3>виш-пост</h3>
         <p>Оставь в комментариях, что ищешь, — админы найдут и предложат по самой низкой цене.</p>
         <a class="more" href="https://t.me/seabluushop/1719" target="_blank" rel="noopener">написать вишку →</a>
@@ -103,6 +110,26 @@
       <div class="step reveal"><span class="step-num"></span><div class="sticker"><h3>мы выкупаем</h3><p>Заказ едет от продавца на наш адрес в Корее, Китае или Японии.</p></div></div>
       <div class="step reveal"><span class="step-num"></span><div class="sticker"><h3>коробка летит в Казахстан</h3><p>Приезжает в Астану, а фото и видео прибытия появляются в канале отчётов.</p></div></div>
       <div class="step reveal"><span class="step-num"></span><div class="sticker"><h3>заказ у тебя</h3><p>Отправим по Казахстану или России. После прибытия заказ ждёт тебя 45 дней.</p></div></div>
+    </div>
+
+    <div class="film-head reveal">
+      <span class="kicker">а вот как это выглядит вживую</span>
+      <span class="film-hint" aria-hidden="true">листай →</span>
+    </div>
+    <div class="film" tabindex="0" aria-label="Фото: путь заказа">
+      {% for src, w, h, cap, alt in [
+        ("cards-cn", 1100, 757, "выкупили в Китае", "Фотокарты в голографических пакетах"),
+        ("packing", 1032, 1100, "упаковали в Астану", "Посылки в клетчатой сумке"),
+        ("boxes-astana", 825, 1100, "коробки приехали!", "Стопка коробок с лентой «осторожно стекло»"),
+        ("qazpost", 917, 1100, "отправляем по РК", "Коробки QazPost на почте"),
+        ("pickup", 1100, 1027, "встреча и выдача", "Альбомы и мерч на столе при выдаче"),
+      ] %}
+      <figure class="polaroid film-item" data-zoom style="--r: {{ [-3, 2, -1.5, 3, -2][loop.index0] }}deg">
+        {% if loop.index0 is even %}<span class="tape{{ ' blue' if loop.index0 == 2 }}"></span>{% endif %}
+        <img src="/static/site/photos/{{ src }}.webp" width="{{ w }}" height="{{ h }}" alt="{{ alt }}" loading="lazy" decoding="async">
+        <figcaption>{{ loop.index }}. {{ cap }}</figcaption>
+      </figure>
+      {% endfor %}
     </div>
   </div>
 </section>
@@ -292,6 +319,12 @@
 {# шкала глубины (десктоп) и счётчик (телефон) #}
 <nav class="depth" id="depth" aria-label="Разделы страницы"><span class="depth-line"></span><span class="depth-meter" id="depthMeter">0 м</span></nav>
 <div class="depth-pill" id="depthPill">0 м · поверхность</div>
+
+{# просмотр фото #}
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lb-close" type="button" aria-label="Закрыть">×</button>
+  <figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure>
+</div>
 
 {# маскот #}
 <div class="mascot" id="mascot" data-scene="hello" role="button" tabindex="0" aria-label="Маскот SEABLUU — нажми, чтобы погладить">

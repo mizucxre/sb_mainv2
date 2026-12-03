@@ -181,6 +181,30 @@
   const phone = $(".phone");
   if (phone) { phoneIO.observe(phone); renderStep(); }
 
+  /* ---------- просмотр фото ---------- */
+  const lb = $("#lightbox"), lbImg = $("#lbImg"), lbCap = $("#lbCap");
+  function openPhoto(el) {
+    const img = el.tagName === "IMG" ? el : el.querySelector("img");
+    const cap = el.querySelector && el.querySelector("figcaption");
+    lbImg.src = img.currentSrc || img.src;
+    lbImg.alt = img.alt;
+    lbCap.textContent = cap ? cap.textContent : img.alt;
+    lb.hidden = false;
+    document.body.style.overflow = "hidden";
+    $(".lb-close", lb).focus();
+  }
+  function closePhoto() { lb.hidden = true; document.body.style.overflow = ""; }
+  $$("[data-zoom]").forEach((el) => {
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("role", "button");
+    el.addEventListener("click", () => openPhoto(el));
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") openPhoto(el); });
+  });
+  if (lb) {
+    lb.addEventListener("click", (e) => { if (e.target === lb || e.target.classList.contains("lb-close")) closePhoto(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !lb.hidden) closePhoto(); });
+  }
+
   /* ---------- конфетти в конце страницы ---------- */
   function confetti() {
     if (reduce) return;
