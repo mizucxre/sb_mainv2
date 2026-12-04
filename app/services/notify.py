@@ -63,8 +63,48 @@ async def send_one(bot, chat_id: int, text: str, parse_mode: Optional[str] = "HT
     return False
 
 
+CAPTION_LIMIT = 1024  # подпись к фото в Telegram
+
+
+async def send_one_media(bot, chat_id: int, photos: List[str], text: str = "", parse_mode: Optional[str] = "HTML") -> bool:
+    """Фото (1 — с подписью, 2–10 — альбомом). Текст длиннее подписи — отдельным сообщением после фото."""
+    from telegram import InputMediaPhoto
+    from telegram.error import BadRequest, Forbidden, RetryAfter
+
+    text = (text or "").strip()
+    caption = text if text and len(text) <= CAPTION_LIMIT else None
+    for attempt in range(3):
+        mode = parse_mode if caption else None
+        try:
+            if len(photos) == 1:
+                await bot.send_photo(chat_id=chat_id, photo=photos[0], caption=caption, parse_mode=mode)
+            else:
+                await bot.send_media_group(chat_id=chat_id, media=[
+                    InputMediaPhoto(fid, caption=caption if i == 0 else None, parse_mode=mode if i == 0 else None)
+                    for i, fid in enumerate(photos[:10])])
+            break
+        except RetryAfter as e:
+            await asyncio.sleep(float(getattr(e, "retry_after", 1)) + 0.5)
+        except BadRequest as e:
+            if mode and "parse" in str(e).lower():
+                parse_mode = None  # невалидная разметка в подписи — отправляем как есть
+                continue
+            logger.warning(f"Telegram BadRequest (photo) for {chat_id}: {e}")
+            return False
+        except Forbidden:
+            return False
+        except Exception as e:
+            logger.warning(f"Error sending photo to {chat_id}: {e}")
+            return False
+    else:
+        return False
+    if text and not caption:
+        return await send_one(bot, chat_id, text, parse_mode)
+    return True
+
+
 async def send_many(chat_ids: Iterable[int], text: str, parse_mode: Optional[str] = "HTML",
-                    reply_markup=None, job: Optional[dict] = None) -> dict:
+                    reply_markup=None, job: Optional[dict] = None, photos: Optional[List[str]] = None) -> dict:
     bot = get_bot()
     ids: List[int] = list(dict.fromkeys(int(c) for c in chat_ids if c))
     stats = job if job is not None else {}
@@ -73,16 +113,21 @@ async def send_many(chat_ids: Iterable[int], text: str, parse_mode: Optional[str
         stats["failed"] = len(ids)
         stats["error"] = "Бот не запущен"
         return stats
+    delay = SEND_DELAY * (max(1, len(photos) // 2) if photos else 1)  # альбом — несколько сообщений
     for chat_id in ids:
-        ok = await send_one(bot, chat_id, text, parse_mode, reply_markup)
+        if photos:
+            ok = await send_one_media(bot, chat_id, photos, text, parse_mode)
+        else:
+            ok = await send_one(bot, chat_id, text, parse_mode, reply_markup)
         stats["sent" if ok else "failed"] += 1
-        await asyncio.sleep(SEND_DELAY)
+        await asyncio.sleep(delay)
     return stats
 
 
 # --- Фоновые рассылки с прогрессом -------------------------------------------------
 
-def start_broadcast_job(chat_ids: Iterable[int], text: str, kind: str, author: str) -> dict:
+def start_broadcast_job(chat_ids: Iterable[int], text: str, kind: str, author: str,
+                        photos: Optional[List[str]] = None) -> dict:
     ids = list(dict.fromkeys(int(c) for c in chat_ids if c))
     job_id = uuid.uuid4().hex[:12]
     job = {
@@ -94,7 +139,7 @@ def start_broadcast_job(chat_ids: Iterable[int], text: str, kind: str, author: s
 
     async def _run():
         try:
-            await send_many(ids, text, job=job)
+            await send_many(ids, text, job=job, photos=photos)
         except Exception as e:
             logger.error(f"Broadcast job {job_id} failed: {e}")
             job["error"] = str(e)

@@ -254,6 +254,44 @@ async def archive(file_id: str, tg_type: str, *, kind: str, source: str, mime: O
         return None
 
 
+def photo_for_telegram(data: bytes, max_side: int = 2560) -> bytes:
+    """Фото для отправки «фотографией»: JPEG, длинная сторона ≤ 2560 px (лимиты Telegram на фото)."""
+    from PIL import Image, ImageOps
+    try:
+        with Image.open(io.BytesIO(data)) as src:
+            img = ImageOps.exif_transpose(src)
+            img.thumbnail((max_side, max_side))
+            if img.mode not in ("RGB", "L"):
+                rgba = img.convert("RGBA")
+                img = Image.new("RGB", rgba.size, "white")
+                img.paste(rgba, mask=rgba.split()[-1])
+            out = io.BytesIO()
+            img.save(out, "JPEG", quality=90, optimize=True)
+    except Exception as e:
+        raise ValueError("Не похоже на картинку") from e
+    return out.getvalue()
+
+
+async def upload_photo(data: bytes, *, source: str, ref: Optional[str] = None,
+                       caption: Optional[str] = None, created_by: Optional[str] = None) -> dict:
+    """Фото в канал-хранилище именно фотографией — его file_id потом шлём клиентам (рассылки)."""
+    if not MEDIA_CHAT_ID:
+        raise MediaUnavailable("Хранилище фото не подключено (MEDIA_CHAT_ID)")
+    bot = await get_bot()
+    if not bot:
+        raise MediaUnavailable("Бот не настроен")
+    jpeg = photo_for_telegram(data)
+    text = (caption or "")[:1024] or None
+    msg = await _with_retry(lambda: bot.send_photo(MEDIA_CHAT_ID, photo=jpeg, caption=text))
+    f = _message_file(msg)
+    if not f:
+        raise MediaUnavailable("Telegram не вернул фото")
+    media_id = await _insert("photo", f.file_id, f.file_unique_id, "image/jpeg", "photo.jpg", len(jpeg), source, ref,
+                             msg.chat_id, msg.message_id, created_by)
+    _cache.put(f.file_id, jpeg)
+    return {"id": media_id, "file_id": f.file_id}
+
+
 async def upload(data: bytes, filename: str, *, source: str, ref: Optional[str] = None,
                  caption: Optional[str] = None, created_by: Optional[str] = None) -> dict:
     """Файл с сайта или мини-аппа: отправляем документом в канал (без пережатия) и записываем в media."""

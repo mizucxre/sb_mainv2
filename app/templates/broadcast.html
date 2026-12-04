@@ -86,6 +86,51 @@
                 <p class="hint">Клиенты, у которых хотя бы один разбор сейчас на этом этапе.</p>
             </div>
 
+            <div x-show="audience === 'pick'" x-cloak class="space-y-3">
+                <div class="label">Клиенты</div>
+                <div class="relative" @click.outside="sugOpen = false">
+                    <div class="input-icon">
+                        <i class="fa-solid fa-at"></i>
+                        <input type="search" class="input" placeholder="ник клиента — найдём в боте и разборах" x-model="pickQ"
+                               @focus="searchClients()" @input.debounce.300ms="searchClients()" @keydown.enter.prevent="addTyped()"
+                               autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done">
+                    </div>
+                    <div class="menu left-0 right-0 max-h-72 overflow-y-auto" x-show="sugOpen && suggestions.length" x-cloak>
+                        <template x-for="c in suggestions" :key="c.username">
+                            <button type="button" class="menu-item !rounded-2xl" @click="addPick(c.username)">
+                                <span class="avatar h-8 w-8"></span>
+                                <span class="min-w-0 flex-1">
+                                    <span class="block truncate font-black text-ink" x-text="'@' + c.username"></span>
+                                    <span class="block truncate text-xs font-semibold text-ink-3" x-text="clientHint(c)"></span>
+                                </span>
+                                <span class="badge badge-neutral shrink-0" x-show="!c.reachable">не в боте</span>
+                                <i class="fa-solid fa-check shrink-0 text-mint" x-show="picked.includes(c.username)"></i>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2" x-show="picked.length">
+                    <template x-for="u in picked" :key="u">
+                        <span class="chip !pr-1.5" :class="missing.includes(u) && '!bg-blush-soft'" :title="missing.includes(u) ? 'Не запускал бота — не получит' : ''">
+                            <span x-text="'@' + u"></span>
+                            <button type="button" class="flex h-7 w-7 items-center justify-center rounded-full hover:bg-surface-3" @click="removePick(u)" :aria-label="'Убрать @' + u">
+                                <i class="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        </span>
+                    </template>
+                    <button type="button" class="btn-ghost btn-sm" @click="picked = []"><i class="fa-solid fa-eraser"></i>Очистить</button>
+                </div>
+                <div>
+                    <button type="button" class="link text-sm" @click="pasteOpen = !pasteOpen" x-text="pasteOpen ? 'скрыть' : 'вставить список ников'"></button>
+                    <div x-show="pasteOpen" x-cloak class="mt-2 space-y-2">
+                        <textarea class="textarea !min-h-[90px]" rows="3" x-model="pasteText" placeholder="@nick1 @nick2, nick3 — из таблицы, поста или чата"></textarea>
+                        <button type="button" class="btn-secondary btn-sm" @click="addPasted()"><i class="fa-solid fa-plus"></i>Добавить</button>
+                    </div>
+                </div>
+                <p class="text-xs font-bold text-blush-ink" x-show="missing.length" x-cloak
+                   x-text="`Не получат — не запускали бота: ${missing.map((u) => '@' + u).join(', ')}`"></p>
+            </div>
+
             <p class="field-error" x-show="countError" x-text="countError"></p>
 
             <div class="flex gap-3 rounded-xl bg-aqua-soft p-3 text-sm font-semibold text-aqua-ink">
@@ -115,6 +160,27 @@
                           x-text="`${message.length} / ${MAX}`"></span>
                 </div>
                 <div class="card-pad">
+                    <div class="mb-3">
+                        <div class="flex flex-wrap gap-2">
+                            <template x-for="(ph, i) in photos" :key="ph.id">
+                                <div class="relative h-20 w-20 overflow-hidden rounded-xl bg-surface-3" style="border: 2px solid rgb(var(--edge))">
+                                    <img :src="ph.url" alt="" class="h-full w-full object-cover">
+                                    <button type="button" class="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-surface/90 text-ink"
+                                            @click="photos.splice(i, 1)" aria-label="Убрать фото"><i class="fa-solid fa-xmark text-xs"></i></button>
+                                </div>
+                            </template>
+                            <label class="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line text-ink-3 transition hover:border-ocean-400 hover:text-primary"
+                                   x-show="photos.length < 10" :class="uploadingPhotos && 'pointer-events-none opacity-60'">
+                                <i class="fa-solid text-lg" :class="uploadingPhotos ? 'fa-spinner fa-spin' : 'fa-image'"></i>
+                                <span class="text-[11px] font-black" x-text="uploadingPhotos ? 'грузим…' : '+ фото'"></span>
+                                <input type="file" accept="image/*" multiple class="hidden" @change="addPhotos($event)">
+                            </label>
+                        </div>
+                        <p class="hint" x-show="photos.length" x-text="photos.length > 1 ? `Уйдёт альбомом из ${photos.length} фото, текст — подписью` : 'Фото уйдёт с текстом в подписи'"></p>
+                        <p class="mt-1.5 text-xs font-bold text-star-ink" x-show="photos.length && message.length > 1024" x-cloak>
+                            <i class="fa-solid fa-circle-info"></i> Текст длиннее 1024 символов — Telegram не возьмёт его в подпись, он придёт отдельным сообщением сразу после фото.
+                        </p>
+                    </div>
                     <div class="mb-2 flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface-2 p-1" role="toolbar" aria-label="Форматирование">
                         <button type="button" class="btn-ghost !min-h-[44px] !w-11 !px-0" title="Жирный (Ctrl+B)" aria-label="Жирный" @click="wrap('<b>', '</b>')"><i class="fa-solid fa-bold"></i></button>
                         <button type="button" class="btn-ghost !min-h-[44px] !w-11 !px-0" title="Курсив (Ctrl+I)" aria-label="Курсив" @click="wrap('<i>', '</i>')"><i class="fa-solid fa-italic"></i></button>
@@ -173,9 +239,16 @@
                 <div class="min-h-[300px] bg-gradient-to-b from-aqua-soft to-blush-soft p-3 sm:p-4">
                     <div class="mb-3 text-center"><span class="rounded-full bg-surface/70 px-2.5 py-1 text-[11px] font-bold text-ink-2">Сегодня</span></div>
                     <div class="max-w-[90%] rounded-2xl rounded-bl-md bg-surface px-3.5 pb-1.5 pt-2.5 text-[15px] leading-snug text-ink shadow-card">
+                        <template x-if="photos.length">
+                            <div class="-mx-2 -mt-1 mb-2 grid gap-1 overflow-hidden rounded-xl" :class="photos.length > 1 && 'grid-cols-2'">
+                                <template x-for="ph in photos.slice(0, 4)" :key="'pv' + ph.id">
+                                    <img :src="ph.url" alt="" class="w-full object-cover" :class="photos.length > 1 ? 'aspect-square' : 'max-h-80'">
+                                </template>
+                            </div>
+                        </template>
                         <div class="whitespace-pre-wrap break-words [&_a]:font-bold [&_a]:text-primary [&_a]:underline [&_code]:rounded [&_code]:bg-surface-3 [&_code]:px-1 [&_code]:font-mono [&_code]:text-[13px]"
                              x-show="message.trim()" x-html="previewHtml"></div>
-                        <div class="text-ink-3" x-show="!message.trim()">Здесь появится ваше сообщение</div>
+                        <div class="text-ink-3" x-show="!message.trim() && !photos.length">Здесь появится ваше сообщение</div>
                         <div class="mt-1 text-right text-[11px] font-semibold text-ink-3" x-text="nowTime"></div>
                     </div>
                 </div>
@@ -219,7 +292,8 @@
 <script>
 function broadcastPage() {
     const params = new URLSearchParams(location.search);
-    const AUD = ["all", "unpaid", "stage"];
+    const AUD = ["all", "unpaid", "stage", "pick"];
+    const NICK_RE = /@?([A-Za-z0-9_]{3,32})/g;
     const pad = (n) => String(n).padStart(2, "0");
     const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const TAG_ALIAS = { strong: "b", em: "i", ins: "u", strike: "s", del: "s" };
@@ -229,6 +303,7 @@ function broadcastPage() {
             { key: "all", title: "Все клиенты", desc: "Все, кто заполнил адрес в боте", icon: "fa-users", tone: "bg-primary-soft text-primary" },
             { key: "unpaid", title: "Должники", desc: "Участники с неоплаченными заказами", icon: "fa-hourglass-half", tone: "bg-blush-soft text-blush-ink" },
             { key: "stage", title: "По этапу", desc: "Клиенты с разбором на этапе", icon: "fa-route", tone: "bg-star-soft text-star-ink" },
+            { key: "pick", title: "Выборочно", desc: "Сами выберете клиентов", icon: "fa-hand-pointer", tone: "bg-mint-soft text-mint-ink" },
         ],
         templates: [
             { title: "Напоминание об оплате", hint: "для должников", icon: "fa-credit-card", tone: "bg-blush-soft text-blush-ink", audience: "unpaid",
@@ -248,6 +323,8 @@ function broadcastPage() {
         count: null, counting: false, countError: "", _seq: 0,
         message: "", MAX: 4000, mobileTab: "text", nowTime: "",
         sending: false, job: null, jobError: "", _timer: null,
+        photos: [], uploadingPhotos: false,
+        picked: [], pickQ: "", suggestions: [], sugOpen: false, pasteOpen: false, pasteText: "", missing: [],
 
         init() {
             const d = new Date();
@@ -256,6 +333,7 @@ function broadcastPage() {
             this.$watch("audience", () => { this.syncUrl(); this.refreshCount(); });
             this.$watch("groupId", () => { this.syncUrl(); this.refreshCount(); });
             this.$watch("stage", () => { this.syncUrl(); this.refreshCount(); });
+            this.$watch("picked", () => this.refreshCount());
 
             this.loadCount();
         },
@@ -264,6 +342,7 @@ function broadcastPage() {
         get audienceReady() {
             if (this.audience === "group") return !!this.groupId;
             if (this.audience === "stage") return !!this.stage;
+            if (this.audience === "pick") return this.picked.length > 0;
             return true;
         },
         get audienceSummary() {
@@ -276,10 +355,16 @@ function broadcastPage() {
                 const s = stageInfo(this.stage);
                 return `Этап «${s.emoji} ${s.title}»`;
             }
+            if (this.audience === "pick") {
+                return this.picked.length ? `Выборочно: ${this.picked.length} ${plural(this.picked.length, "клиент", "клиента", "клиентов")}` : "Клиенты не выбраны";
+            }
             return this.audiences.find((a) => a.key === this.audience).title;
         },
+        get notReadyText() {
+            return { group: "Выберите группу", stage: "Выберите этап", pick: "Выберите клиентов" }[this.audience] || "";
+        },
         get countLabel() {
-            if (!this.audienceReady) return this.audience === "group" ? "Выберите группу" : "Выберите этап";
+            if (!this.audienceReady) return this.notReadyText;
             if (this.count === null) return this.counting ? "Считаем…" : "—";
             return `${this.count} ${plural(this.count, "получатель", "получателя", "получателей")}`;
         },
@@ -297,14 +382,66 @@ function broadcastPage() {
             const p = new URLSearchParams({ audience: this.audience });
             if (this.audience === "group") p.set("group_id", this.groupId);
             if (this.audience === "stage") p.set("stage", this.stage);
+            if (this.audience === "pick") p.set("usernames", this.picked.join(","));
             try {
                 const d = await api("/admin/api/broadcast/audience?" + p);
-                if (seq === this._seq) { this.count = d.count; this.countError = ""; }
+                if (seq === this._seq) { this.count = d.count; this.countError = ""; this.missing = d.missing || []; }
             } catch (e) {
                 if (seq === this._seq) { this.count = null; this.countError = e.message; }
             } finally {
                 if (seq === this._seq) this.counting = false;
             }
+        },
+
+        // ---------- выборочно ----------
+        clientHint(c) {
+            const parts = [c.first_name || c.full_name || ""];
+            if (c.razbors) parts.push(`${c.razbors} ${plural(c.razbors, "разбор", "разбора", "разборов")}`);
+            return parts.filter(Boolean).join(" · ") || "—";
+        },
+        async searchClients() {
+            try {
+                const d = await api("/admin/api/broadcast/clients?q=" + encodeURIComponent(this.pickQ.trim()));
+                this.suggestions = d.clients;
+                this.sugOpen = true;
+            } catch (e) { toastError(e); }
+        },
+        addPick(u) {
+            u = String(u || "").replace(/^@/, "").toLowerCase();
+            if (u && !this.picked.includes(u)) this.picked = [...this.picked, u];
+            this.pickQ = "";
+            this.sugOpen = false;
+        },
+        addTyped() {
+            const m = this.pickQ.trim().match(/^@?([A-Za-z0-9_]{3,32})$/);
+            if (m) this.addPick(m[1]);
+            else if (this.suggestions.length) this.addPick(this.suggestions[0].username);
+        },
+        addPasted() {
+            const found = [...this.pasteText.matchAll(NICK_RE)].map((m) => m[1].toLowerCase());
+            const fresh = found.filter((u) => !this.picked.includes(u));
+            this.picked = [...this.picked, ...new Set(fresh)].slice(0, 500);
+            toast(fresh.length ? `Добавлено ${new Set(fresh).size}` : "Новых ников не нашлось", fresh.length ? "success" : "info");
+            this.pasteText = "";
+            this.pasteOpen = false;
+        },
+        removePick(u) { this.picked = this.picked.filter((x) => x !== u); },
+
+        // ---------- фото ----------
+        async addPhotos(ev) {
+            const files = [...(ev.target.files || [])].slice(0, 10 - this.photos.length);
+            ev.target.value = "";
+            if (!files.length) return;
+            this.uploadingPhotos = true;
+            for (const f of files) {
+                const form = new FormData();
+                form.append("file", f, f.name || "photo.jpg");
+                try {
+                    const d = await api("/admin/api/broadcast/photo", { method: "POST", body: form });
+                    this.photos = [...this.photos, { id: d.id, file_id: d.file_id, url: d.url }];
+                } catch (e) { toastError(e); break; }
+            }
+            this.uploadingPhotos = false;
         },
 
         // ---------- текст ----------
@@ -356,7 +493,8 @@ function broadcastPage() {
         // ---------- отправка ----------
         get jobRunning() { return !!(this.job && !this.job.done && !this.jobError); },
         get canSend() {
-            return !!this.message.trim() && !this.tooLong && this.audienceReady && this.count > 0 && !this.sending && !this.jobRunning;
+            return (!!this.message.trim() || this.photos.length > 0) && !this.tooLong && this.audienceReady && this.count > 0
+                && !this.sending && !this.jobRunning && !this.uploadingPhotos;
         },
         get sendLabel() {
             if (this.sending) return "Запускаем…";
@@ -365,9 +503,10 @@ function broadcastPage() {
         },
         get sendHint() {
             if (this.jobRunning) return "Дождитесь окончания текущей рассылки";
-            if (!this.audienceReady) return this.audience === "group" ? "Выберите группу" : "Выберите этап";
+            if (!this.audienceReady) return this.notReadyText;
             if (this.count === 0) return "В этой аудитории нет получателей";
-            if (!this.message.trim()) return "Напишите текст сообщения";
+            if (this.uploadingPhotos) return "Дождитесь загрузки фото";
+            if (!this.message.trim() && !this.photos.length) return "Напишите текст или добавьте фото";
             if (this.tooLong) return "Сократите текст";
             return "";
         },
@@ -376,12 +515,13 @@ function broadcastPage() {
             const n = this.count;
             const ok = await confirmAction({
                 title: `Отправить ${n} ${plural(n, "получателю", "получателям", "получателям")}?`,
-                message: `Аудитория: ${this.audienceSummary}. Сообщение уйдёт от имени бота, отменить отправку нельзя.`,
+                message: `Аудитория: ${this.audienceSummary}.${this.photos.length ? ` С фото: ${this.photos.length}.` : ""} Сообщение уйдёт от имени бота, отменить отправку нельзя.`,
                 confirmText: "Отправить",
             });
             if (!ok) return;
             this.sending = true;
-            const body = { audience: this.audience, message: this.message };
+            const body = { audience: this.audience, message: this.message, photos: this.photos.map((ph) => ph.file_id) };
+            if (this.audience === "pick") body.usernames = this.picked;
             if (this.audience === "group") body.group_id = Number(this.groupId);
             if (this.audience === "stage") body.stage = this.stage;
             try {

@@ -2,9 +2,12 @@
 import logging
 from typing import Iterable, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+import re
+
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
 from app.database import db
+from app.services import media
 from app.services.notify import get_job, send_many, start_broadcast_job
 from app.services.razbor import STAGE_EXPR, STAGE_IDS, STAGE_JOIN
 
@@ -14,12 +17,29 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/broadcast")
 
 MAX_MESSAGE = 4000  # лимит Telegram — 4096 символов
+MAX_PHOTOS = 10      # альбом в Telegram — до 10 фото
+MAX_PHOTO_BYTES = 15 * 1024 * 1024
+MAX_PICK = 500
+_NICK_RE = re.compile(r"[A-Za-z0-9_]{3,32}")
 
 AUDIENCES = {
     "all": "Все клиенты с адресом",
     "unpaid": "Неоплатившие участники",
     "stage": "Клиенты с разбором на этапе",
+    "pick": "Выбранные клиенты",
 }
+
+
+def _usernames(raw) -> List[str]:
+    """Ники из списка или строки «@a, @b c»: без @, в нижнем регистре, без повторов."""
+    if isinstance(raw, str):
+        raw = re.split(r"[\s,;]+", raw)
+    names = []
+    for u in raw or []:
+        u = str(u or "").strip().lstrip("@").lower()
+        if _NICK_RE.fullmatch(u) and u not in names:
+            names.append(u)
+    return names[:MAX_PICK]
 
 
 async def _resolve(conn, usernames: Iterable[str]) -> List[Tuple[str, int]]:
@@ -39,7 +59,8 @@ async def _resolve(conn, usernames: Iterable[str]) -> List[Tuple[str, int]]:
     return [(r["u"], r["user_id"]) for r in rows if r["user_id"]]
 
 
-async def _audience_ids(audience: str, group_id: Optional[int] = None, stage: Optional[str] = None) -> List[int]:
+async def _audience_ids(audience: str, group_id: Optional[int] = None, stage: Optional[str] = None,
+                        usernames: Optional[List[str]] = None, missing: Optional[list] = None) -> List[int]:
     try:
         group_id = int(group_id) if group_id not in (None, "") else None
     except (TypeError, ValueError):
@@ -56,6 +77,15 @@ async def _audience_ids(audience: str, group_id: Optional[int] = None, stage: Op
                 """SELECT DISTINCT lower(p.username) AS u FROM group_orders go
                    JOIN participants p ON p.order_id = go.order_id
                    WHERE go.group_id = $1""", group_id)
+        elif audience == "pick":
+            names = _usernames(usernames)
+            if not names:
+                raise HTTPException(400, "Выберите клиентов")
+            pairs = await _resolve(conn, names)
+            if missing is not None:
+                found = {u for u, _ in pairs}
+                missing.extend(u for u in names if u not in found)
+            return list(dict.fromkeys(uid for _, uid in pairs))
         elif audience == "stage":
             if stage not in STAGE_IDS:
                 raise HTTPException(400, "Выберите этап")
@@ -67,9 +97,9 @@ async def _audience_ids(audience: str, group_id: Optional[int] = None, stage: Op
         pairs = await _resolve(conn, [r["u"] for r in rows])
     return list(dict.fromkeys(uid for _, uid in pairs))
 
-def _message(data: dict) -> str:
+def _message(data: dict, allow_empty: bool = False) -> str:
     message = (data.get("message") or "").strip()
-    if not message:
+    if not message and not allow_empty:
         raise HTTPException(400, "Сообщение не может быть пустым")
     if len(message) > MAX_MESSAGE:
         raise HTTPException(400, f"Сообщение длиннее {MAX_MESSAGE} символов")
@@ -85,23 +115,93 @@ async def _json(request: Request) -> dict:
 
 
 @router.get("/audience")
-async def audience_size(audience: str = "all", group_id: Optional[int] = None,
-                        stage: Optional[str] = None, admin: dict = Depends(require("broadcast.send"))):
-    ids = await _audience_ids(audience, group_id, stage)
-    return {"audience": audience, "count": len(ids)}
+async def audience_size(audience: str = "all", group_id: Optional[int] = None, stage: Optional[str] = None,
+                        usernames: str = "", admin: dict = Depends(require("broadcast.send"))):
+    missing: list = []
+    ids = await _audience_ids(audience, group_id, stage, _usernames(usernames), missing)
+    return {"audience": audience, "count": len(ids), "missing": missing}
+
+
+@router.get("/clients")
+async def find_clients(q: str = "", admin: dict = Depends(require("broadcast.send"))):
+    """Поиск клиентов для выборочной рассылки: кто запускал бота, участники разборов, адреса."""
+    q = q.strip().lstrip("@").lower()
+    async with db.pool.acquire() as conn:
+        if q:
+            names = [r["u"] for r in await conn.fetch(
+                """SELECT u FROM (
+                       SELECT lower(username) AS u FROM tg_users WHERE username ILIKE $1
+                       UNION SELECT lower(username) FROM participants WHERE username ILIKE $1
+                       UNION SELECT lower(username) FROM addresses WHERE username ILIKE $1
+                   ) t WHERE u <> '' LIMIT 200""", f"%{q}%")]
+        else:  # без поиска — кто недавно заходил в бота
+            names = [r["u"] for r in await conn.fetch(
+                "SELECT lower(username) AS u FROM tg_users WHERE username IS NOT NULL ORDER BY last_seen DESC LIMIT 20")]
+        if not names:
+            return {"clients": []}
+        rows = await conn.fetch(
+            """SELECT n AS username,
+                      (SELECT first_name FROM tg_users t WHERE lower(t.username) = n ORDER BY last_seen DESC LIMIT 1) AS first_name,
+                      (SELECT full_name FROM addresses a WHERE lower(a.username) = n LIMIT 1) AS full_name,
+                      (EXISTS (SELECT 1 FROM tg_users t WHERE lower(t.username) = n)
+                       OR EXISTS (SELECT 1 FROM addresses a WHERE lower(a.username) = n AND a.user_id IS NOT NULL)) AS reachable,
+                      (SELECT COUNT(*) FROM participants p WHERE lower(p.username) = n) AS razbors
+               FROM unnest($1::text[]) AS n""", names)
+    clients = sorted((dict(r) for r in rows), key=lambda c: (not c["reachable"], -c["razbors"], c["username"]))
+    if q:  # точное совпадение — первым
+        clients.sort(key=lambda c: c["username"] != q)
+    return {"clients": clients[:20]}
+
+
+@router.post("/photo")
+async def upload_photo(file: UploadFile = File(...), admin: dict = Depends(require("broadcast.send"))):
+    """Фото для рассылки: кладём в канал-хранилище один раз, клиентам уходит по file_id."""
+    data = await file.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(400, "Фото больше 15 МБ")
+    if media.sniff(data) not in media.BROWSER_IMAGES:
+        raise HTTPException(400, "Нужна картинка: JPG, PNG или WEBP")
+    try:
+        up = await media.upload_photo(data, source="broadcast", ref="broadcast",
+                                      caption=f"📣 Фото для рассылки · {admin['username']}", created_by=admin["username"])
+    except ValueError:
+        raise HTTPException(400, "Не получилось прочитать картинку")
+    except media.MediaUnavailable as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:
+        logger.error(f"Broadcast photo upload failed: {e}")
+        raise HTTPException(502, "Telegram не принял фото — попробуйте ещё раз")
+    return {"success": True, "id": up["id"], "file_id": up["file_id"], "url": f"/admin/api/media/{up['id']}?s=480"}
+
+
+async def _photos(data: dict) -> List[str]:
+    """file_id фото рассылки: только загруженные через /photo (из таблицы media)."""
+    raw = data.get("photos") or []
+    if not isinstance(raw, list) or len(raw) > MAX_PHOTOS:
+        raise HTTPException(400, f"Можно приложить до {MAX_PHOTOS} фото")
+    ids = [str(x) for x in raw if x]
+    if not ids:
+        return []
+    async with db.pool.acquire() as conn:
+        known = {r["file_id"] for r in await conn.fetch(
+            "SELECT file_id FROM media WHERE source = 'broadcast' AND file_id = ANY($1::text[])", ids)}
+    if any(i not in known for i in ids):
+        raise HTTPException(400, "Фото не найдено — загрузите его заново")
+    return ids
 
 
 @router.post("/send")
 async def send(request: Request, admin: dict = Depends(require("broadcast.send"))):
     data = await _json(request)
-    message = _message(data)
+    photos = await _photos(data)
+    message = _message(data, allow_empty=bool(photos))
     audience = data.get("audience") or "all"
-    ids = await _audience_ids(audience, data.get("group_id"), data.get("stage"))
+    ids = await _audience_ids(audience, data.get("group_id"), data.get("stage"), data.get("usernames"))
     if not ids:
         return {"success": True, "message": "Получателей не найдено", "job": None,
                 "result": {"sent": 0, "failed": 0, "total": 0}}
-    job = start_broadcast_job(ids, message, audience, admin["username"])
-    logger.info(f"Broadcast '{audience}' to {len(ids)} users started by {admin['username']}")
+    job = start_broadcast_job(ids, message, audience, admin["username"], photos=photos or None)
+    logger.info(f"Broadcast '{audience}' to {len(ids)} users ({len(photos)} photos) started by {admin['username']}")
     return {"success": True, "message": f"Рассылка запущена: {len(ids)} получателей",
             "job": job, "result": {"sent": 0, "failed": 0, "total": len(ids)}}
 
