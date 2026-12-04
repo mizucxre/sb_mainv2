@@ -1,10 +1,13 @@
-{# Маскот SEABLUU Helper — глянцевая голубая медузка. Позы переключаются атрибутом data-scene на .mascot #}
+{# Маскот SEABLUU Helper — глянцевая голубая медузка (по референсу: широкий купол с тёмной полосой снизу,
+   блик-дуга слева, пять щупалец по центру, завитки по бокам, правая рука загнута к куполу).
+   Позы переключаются атрибутом data-scene на .mascot #}
 {% macro tube(d) -%}
 <path class="tb" d="{{ d }}"/><path class="tm" d="{{ d }}"/><path class="th" d="{{ d }}"/>
 {%- endmacro %}
+{% set dome = "M22 118C22 54 60 22 110 22C160 22 198 54 198 118V128C198 139 190 146 179 146H41C30 146 22 139 22 128Z" %}
 <svg class="mascot-svg" viewBox="0 0 220 240" overflow="visible" aria-hidden="true">
   <defs>
-    <clipPath id="mClip"><path d="M22 116C22 52 62 22 110 22s88 30 88 94c0 18-12 30-30 30H52c-18 0-30-12-30-30z"/></clipPath>
+    <clipPath id="mClip"><path d="{{ dome }}"/></clipPath>
   </defs>
 
   {# звёздочки для жонглирования — за телом #}
@@ -16,14 +19,15 @@
     </g>
   </g>
 
-  {# щупальца-трубочки #}
+  {# щупальца: пять по центру и завитки по бокам — растут из-под купола #}
   <g class="tentacles">
-    <g class="tent" style="--i:0; --ox: 72px; --oy: 140px">{{ tube("M72 140c-6 24-14 42-28 50-7 4-12-3-6-8") }}</g>
-    <g class="tent" style="--i:1; --ox: 90px; --oy: 142px">{{ tube("M90 142c-3 26 2 44-5 64") }}</g>
-    <g class="tent" style="--i:2; --ox: 104px; --oy: 144px">{{ tube("M104 144c0 30-4 50 0 70") }}</g>
-    <g class="tent" style="--i:3; --ox: 116px; --oy: 144px">{{ tube("M116 144c0 30 4 50 0 70") }}</g>
-    <g class="tent" style="--i:4; --ox: 130px; --oy: 142px">{{ tube("M130 142c3 26-2 44 5 64") }}</g>
-    <g class="tent" style="--i:5; --ox: 148px; --oy: 140px">{{ tube("M148 140c6 24 14 42 28 50 7 4 12-3 6-8") }}</g>
+    <g class="tent" style="--i:0; --ox: 66px; --oy: 140px">{{ tube("M66 140C62 160 52 178 40 186C32 191 25 184 30 178C34 174 40 177 38 182") }}</g>
+    <g class="tent" style="--i:1; --ox: 80px; --oy: 140px">{{ tube("M80 140C79 165 77 190 75 213") }}</g>
+    <g class="tent" style="--i:2; --ox: 94px; --oy: 140px">{{ tube("M94 140C94 168 93 195 92 219") }}</g>
+    <g class="tent" style="--i:3; --ox: 109px; --oy: 140px">{{ tube("M109 140C109 170 109 196 109 222") }}</g>
+    <g class="tent" style="--i:4; --ox: 124px; --oy: 140px">{{ tube("M124 140C124 168 125 195 126 219") }}</g>
+    <g class="tent" style="--i:5; --ox: 139px; --oy: 140px">{{ tube("M139 140C140 165 142 190 144 211") }}</g>
+    <g class="tent" style="--i:6; --ox: 154px; --oy: 140px">{{ tube("M154 140C161 158 172 174 186 182C194 187 199 179 194 174C190 170 184 174 187 179") }}</g>
   </g>
 
   {# коробка — перед щупальцами #}
@@ -34,19 +38,20 @@
     <text x="110" y="190" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="900" font-size="15" fill="#8a5526" transform="rotate(-4 110 190)">SB</text>
   </g>
 
-  {# руки — крайние щупальца, закрученные наружу #}
-  <g class="arm arm-l">{{ tube("M54 134c-12 18-22 30-36 30-9 0-11-8-4-12") }}</g>
+  {# левая рука — верхний завиток слева #}
+  <g class="arm arm-l">{{ tube("M54 136C44 152 32 162 18 165C8 167 3 158 9 152C13 148 20 151 18 157") }}</g>
 
   {# тело #}
   <g class="body">
-    <path d="M22 116C22 52 62 22 110 22s88 30 88 94c0 18-12 30-30 30H52c-18 0-30-12-30-30z" fill="#4cb8f6"/>
+    <path d="{{ dome }}" fill="#4db4f2"/>
     <g clip-path="url(#mClip)">
-      <path d="M150 30c34 16 52 46 52 92v30H120c40-18 54-62 30-122z" fill="#35a2ea"/>
-      <rect x="10" y="130" width="200" height="24" fill="#2b93df"/>
+      <path d="M150 26C168 58 173 100 165 150H214V14Z" fill="#3c9fe6"/>
+      <rect x="10" y="127" width="200" height="30" fill="#3592de"/>
+      <path d="M10 127H210" stroke="#2c84cf" stroke-width="1.5" opacity=".6"/>
     </g>
-    <path d="M44 86c2-24 16-42 36-50" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
-    <circle cx="94" cy="34" r="4.5" fill="#fff"/>
-    <path d="M22 116C22 52 62 22 110 22s88 30 88 94c0 18-12 30-30 30H52c-18 0-30-12-30-30z" fill="none" stroke="#0e2350" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M44 88C45 62 58 42 80 33" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="92" cy="30" r="4.2" fill="#fff"/>
+    <path d="{{ dome }}" fill="none" stroke="#0e2350" stroke-width="4" stroke-linejoin="round"/>
 
     <g class="party-hat">
       <path d="M94 28l20-46 18 42z" fill="#ff9fbd" stroke="#0e2350" stroke-width="3" stroke-linejoin="round"/>
@@ -55,24 +60,24 @@
     </g>
 
     <g class="face">
-      <ellipse class="blush" cx="62" cy="120" rx="13" ry="8.5" fill="#ff9fb8"/>
-      <ellipse class="blush" cx="158" cy="120" rx="13" ry="8.5" fill="#ff9fb8"/>
+      <ellipse class="blush" cx="63" cy="121" rx="12.5" ry="7" fill="#ff93b4"/>
+      <ellipse class="blush" cx="157" cy="119" rx="12.5" ry="7" fill="#ff93b4"/>
       <g class="eyes-open">
-        <ellipse cx="82" cy="102" rx="10.5" ry="12" fill="#0e2350"/>
-        <ellipse cx="138" cy="102" rx="10.5" ry="12" fill="#0e2350"/>
-        <g class="pupil-shine" fill="#fff"><circle cx="85.5" cy="97" r="3.6"/><circle cx="141.5" cy="97" r="3.6"/><circle cx="79" cy="107" r="1.6"/><circle cx="135" cy="107" r="1.6"/></g>
+        <ellipse cx="81" cy="102" rx="9.5" ry="10.5" fill="#0e2350"/>
+        <ellipse cx="137" cy="100" rx="9.5" ry="10.5" fill="#0e2350"/>
+        <g class="pupil-shine" fill="#fff"><circle cx="84.4" cy="98.4" r="3.5"/><circle cx="140.4" cy="96.4" r="3.5"/><circle cx="78.2" cy="105.6" r="1.8"/><circle cx="134.2" cy="103.6" r="1.8"/></g>
       </g>
-      <g class="eyes-closed" fill="none" stroke="#0e2350" stroke-width="4.5" stroke-linecap="round">
-        <path d="M72 104q10-12 20 0"/><path d="M128 104q10-12 20 0"/>
+      <g class="eyes-closed" fill="none" stroke="#0e2350" stroke-width="4" stroke-linecap="round">
+        <path d="M72 104q9-11 18 0"/><path d="M128 102q9-11 18 0"/>
       </g>
-      <path class="mouth" d="M96 118q14 14 28 0" fill="none" stroke="#0e2350" stroke-width="4.5" stroke-linecap="round"/>
+      <path class="mouth" d="M96 118q14 11 28 0" fill="none" stroke="#0e2350" stroke-width="3.6" stroke-linecap="round"/>
       <ellipse class="mouth-o" cx="110" cy="123" rx="7" ry="8" fill="#0e2350"/>
     </g>
   </g>
 
-  {# правая рука + предметы #}
+  {# правая рука — загнута вверх к куполу, + предметы #}
   <g class="arm arm-r">
-    {{ tube("M166 134c12 18 22 30 36 30 9 0 11-8 4-12") }}
+    {{ tube("M166 133C181 135 197 134 206 128C213 123 213 113 206 111C200 109 196 115 200 119") }}
     <g class="prop prop-glass">
       <circle cx="214" cy="146" r="16" fill="#e8f7ff" fill-opacity=".7" stroke="#0e2350" stroke-width="4.5"/>
       <path d="M205 138q5-6 13-4" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/>

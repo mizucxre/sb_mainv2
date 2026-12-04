@@ -413,8 +413,8 @@ footer a { color: #fff; font-weight: 800; text-decoration: none; }
 
 /* части маскота */
 .mascot .tb, .mascot .tm, .mascot .th { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.mascot .tb { stroke: #0e2350; stroke-width: 17; }
-.mascot .tm { stroke: #4cb8f6; stroke-width: 10; }
+.mascot .tb { stroke: #0e2350; stroke-width: 14; }
+.mascot .tm { stroke: #4db4f2; stroke-width: 8.5; }
 .mascot .th { display: none; }
 .mascot .tent { transform-box: view-box; transform-origin: var(--ox) var(--oy); animation: wiggle 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * -.4s); }
 @keyframes wiggle { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
