@@ -4,14 +4,14 @@ import logging
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
 from telegram.ext import CommandHandler, ContextTypes, filters
 
-from app.config import PUBLIC_URL
+from app.config import PUBLIC_BASE_URL
 from app.services import tg_auth
 
 logger = logging.getLogger(__name__)
 
 
 def app_url(go: str = "") -> str:
-    base = (PUBLIC_URL or "https://seabluu.webtap.kz").rstrip("/")
+    base = PUBLIC_BASE_URL
     return f"{base}/app" + (f"?go={go}" if go else "")
 
 

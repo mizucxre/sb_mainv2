@@ -3,7 +3,7 @@ import logging
 from datetime import date, datetime
 from typing import Dict, List, Optional
 
-from app.config import PUBLIC_URL
+from app.config import PUBLIC_BASE_URL
 from app.services.box_service import CURRENCY_SIGN, BoxService
 from app.services.notify import SEND_DELAY, esc, get_bot, send_one, start_job
 
@@ -22,7 +22,7 @@ def bot_username() -> str:
 
 
 def public_url(box: dict) -> str:
-    base = (PUBLIC_URL or "https://seabluu.webtap.kz").rstrip("/")
+    base = PUBLIC_BASE_URL
     return f"{base}/box/{box['token']}"
 
 

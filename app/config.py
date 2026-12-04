@@ -21,6 +21,20 @@ except ValueError:
 
 # Webhook Configuration
 PUBLIC_URL = os.getenv("PUBLIC_URL", "")
+
+
+def _https_base(url: str) -> str:
+    """«host.koyeb.app» или «http://host» → «https://host»: кнопкам Telegram нужен https."""
+    url = (url or "").strip().rstrip("/")
+    if not url:
+        return ""
+    if url.startswith("http://"):
+        url = url[len("http://"):]
+    return url if url.startswith("https://") else "https://" + url
+
+
+# Адрес сайта для ссылок в боте и мини-аппа (всегда https)
+PUBLIC_BASE_URL = _https_base(PUBLIC_URL) or "https://seabluu.webtap.kz"
 PORT = int(os.getenv("PORT", "8080"))
 
 # Web Admin Configuration
