@@ -159,7 +159,7 @@
             <template x-for="p in changed" :key="p.order_number">
                 <label class="card flex cursor-pointer gap-3 p-3" :class="pickedChanged.includes(p.order_number) && '!border-ocean-400 ring-2 ring-ocean-400/30'">
                     <input type="checkbox" class="checkbox mt-1 !h-5 !w-5" :value="p.order_number" x-model="pickedChanged">
-                    <template x-if="p.photo_url"><img :src="p.photo_url" alt="" class="h-16 w-16 shrink-0 rounded-xl object-cover" loading="lazy" referrerpolicy="no-referrer" @error="$el.remove()"></template>
+                    <template x-if="p.photo_url"><img :src="'/admin/api/sync/photo/' + p.message_id" alt="" class="h-16 w-16 shrink-0 rounded-xl object-cover" loading="lazy" @error="$el.remove()"></template>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
                             <a class="mono font-extrabold hover:text-primary" :href="'/admin/orders/' + encodeURIComponent(p.order.order_id)" @click.stop x-text="p.order.order_id"></a>

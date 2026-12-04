@@ -1,11 +1,11 @@
 """API синхронизации: разборы из канала оплат и статусы из группы."""
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from app.config import STATUSES
 from app.database import db
-from app.services import tg_sync
+from app.services import media, tg_sync
 from app.services.notify import get_job, start_job
 from app.services.order_service import OrderService
 from app.services.tg_payments import PAY_CHAT
@@ -114,3 +114,23 @@ async def apply_statuses(request: Request, admin: dict = Depends(require("orders
         else:
             failed += 1
     return {"success": True, "updated": updated, "failed": failed}
+
+
+@router.get("/photo/{message_id}")
+async def status_photo(message_id: int, admin: dict = Depends(require("orders.view"))):
+    """Превью фото из статусного поста группы (через наш сервер — прямые ссылки Telegram протухают)."""
+    key = f"tgpost:{tg_sync.CHAT}:{message_id}"
+    data = media.cache_get(key)
+    if data is None:
+        async with db.pool.acquire() as conn:
+            url = await conn.fetchval("SELECT photo_url FROM tg_status_posts WHERE chat = $1 AND message_id = $2",
+                                      tg_sync.CHAT, message_id)
+        if not url:
+            raise HTTPException(404, "У поста нет фото")
+        data = await tg_sync.fetch_post_photo(message_id, url)
+        if not data:
+            raise HTTPException(404, "Фото больше недоступно в группе")
+        media.cache_put(key, data)
+    small = media.thumbnail(key, data, side=160)
+    return Response(content=small or data, media_type="image/jpeg" if small else (media.sniff(data) or "image/jpeg"),
+                    headers={"Cache-Control": "private, max-age=86400"})

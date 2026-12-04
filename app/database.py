@@ -247,6 +247,27 @@ class Database:
             ''')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_tg_pay_order ON tg_pay_posts(order_id, message_id DESC)')
 
+            # ---- Хранилище фото/файлов в приватном Telegram-канале (новая таблица и колонка) ----
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS media (
+                    id SERIAL PRIMARY KEY,
+                    kind VARCHAR(20) NOT NULL,
+                    file_id TEXT NOT NULL,
+                    file_unique_id VARCHAR(100),
+                    mime VARCHAR(100),
+                    name TEXT,
+                    size INTEGER,
+                    source VARCHAR(30) NOT NULL,
+                    ref VARCHAR(120),
+                    storage_chat_id BIGINT,
+                    storage_message_id BIGINT,
+                    created_by VARCHAR(100),
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            ''')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_media_ref ON media(ref)')
+            await conn.execute('ALTER TABLE box_items ADD COLUMN IF NOT EXISTS proof_media_id INTEGER')
+
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_box ON box_items(box_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_username ON box_items(lower(username))')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_events_box ON box_events(box_id, created_at)')

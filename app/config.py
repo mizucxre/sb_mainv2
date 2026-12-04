@@ -12,6 +12,13 @@ ADMIN_GROUP_ID = os.getenv("ADMIN_GROUP_ID") # ID группы админов
 # Database Configuration
 NEON_DATABASE_URL = os.getenv("NEON_DATABASE_URL")
 
+# Приватный Telegram-канал — хранилище фото и чеков (основной бот должен быть в нём админом).
+# ID вида -100…; бот сам напишет его в канал, когда его добавят админом.
+try:
+    MEDIA_CHAT_ID = int(os.getenv("MEDIA_CHAT_ID") or 0) or None
+except ValueError:
+    MEDIA_CHAT_ID = None
+
 # Webhook Configuration
 PUBLIC_URL = os.getenv("PUBLIC_URL", "")
 PORT = int(os.getenv("PORT", "8080"))

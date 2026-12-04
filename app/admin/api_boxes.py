@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from app.services.box_notify import bot_link, notify_status, public_url, send_box_notifications
 from app.services.box_service import BOX_STATUSES, CURRENCIES, BoxService, parse_sheet_paste, price_stem
-from app.services.notify import get_bot, get_job, run_in_background
+from app.services import media
+from app.services.notify import get_job, run_in_background
 
 from .core import require, require_any, to_jsonable
 
@@ -273,31 +274,30 @@ async def set_payments(box_id: int, request: Request, admin: dict = Depends(requ
 
 
 @router.get("/items/{item_id}/proof")
-async def get_proof(item_id: int, admin: dict = Depends(require(VIEW))):
-    """Чек клиента: файл берём у Telegram через основного бота."""
+async def get_proof(item_id: int, thumb: bool = False, admin: dict = Depends(require(VIEW))):
+    """Чек клиента: файл лежит в Telegram (копия — в канале-хранилище), отдаём из кэша.
+    thumb=1 — уменьшенное превью для списка."""
     item = await BoxService.get_item(item_id)
     if not item or not item.get("proof_file_id"):
         raise HTTPException(404, "Чек не прикреплён")
-    bot = get_bot()
-    if not bot:
-        raise HTTPException(503, "Бот не запущен — чек недоступен")
+    file_id = item["proof_file_id"]
     try:
-        tg_file = await bot.get_file(item["proof_file_id"])
-        content = bytes(await tg_file.download_as_bytearray())
-    except Exception as e:
+        content = await media.download(file_id)
+    except media.MediaUnavailable as e:
         logger.error(f"Proof download failed for item {item_id}: {e}")
-        raise HTTPException(502, "Не удалось получить файл из Telegram")
-    name = item.get("proof_name") or ""
-    if item.get("proof_kind") == "photo" or name.lower().endswith((".jpg", ".jpeg")):
-        media = "image/jpeg"
-    elif name.lower().endswith(".png"):
-        media = "image/png"
-    elif name.lower().endswith(".pdf"):
-        media = "application/pdf"
+        raise HTTPException(502, str(e))
+    headers = {"Cache-Control": "private, max-age=86400"}
+    if thumb:
+        small = media.thumbnail(file_id, content)
+        if small:
+            return Response(content=small, media_type="image/jpeg", headers=headers)
+    media_type = media.sniff(content) or "application/octet-stream"
+    if media_type in media.BROWSER_IMAGES or media_type == "application/pdf":
+        headers["Content-Disposition"] = "inline"
     else:
-        media = "application/octet-stream"
-    return Response(content=content, media_type=media,
-                    headers={"Cache-Control": "private, max-age=600", "Content-Disposition": "inline"})
+        # HEIC и прочее браузер не покажет — отдаём файлом
+        headers["Content-Disposition"] = f"attachment; filename=\"proof-{item_id}\""
+    return Response(content=content, media_type=media_type, headers=headers)
 
 
 # --- уведомления -------------------------------------------------------------------

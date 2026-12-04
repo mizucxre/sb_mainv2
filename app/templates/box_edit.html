@@ -216,8 +216,11 @@
                             <div class="text-right text-lg font-extrabold tabular" x-text="g.total"></div>
                         </div>
                         <div class="grid gap-4 p-4 sm:grid-cols-[160px_1fr]">
-                            <button class="overflow-hidden rounded-xl border border-line bg-surface-2" @click="openProof(g.items[0])">
-                                <template x-if="g.items[0].proof_kind === 'photo'"><img :src="proofUrl(g.items[0])" alt="Чек" class="h-44 w-full object-cover" loading="lazy"></template>
+                            <button class="overflow-hidden rounded-xl border border-line bg-surface-2" @click="openProof(g.items[0])" x-data="{ bad: false }">
+                                <template x-if="g.items[0].proof_kind === 'photo' && !bad"><img :src="proofUrl(g.items[0]) + '?thumb=1'" alt="Чек" class="h-44 w-full object-cover object-top" loading="lazy" @error="bad = true"></template>
+                                <template x-if="g.items[0].proof_kind === 'photo' && bad">
+                                    <div class="flex h-44 flex-col items-center justify-center gap-2 text-ink-3"><i class="fa-solid fa-image text-3xl"></i><span class="px-2 text-center text-xs font-bold">Превью не загрузилось — открыть</span></div>
+                                </template>
                                 <template x-if="g.items[0].proof_kind !== 'photo'">
                                     <div class="flex h-44 flex-col items-center justify-center gap-2 text-ink-2"><i class="fa-solid fa-file-pdf text-3xl text-danger"></i><span class="px-2 text-center text-xs font-bold" x-text="g.items[0].proof_name || 'файл'"></span></div>
                                 </template>
@@ -427,7 +430,10 @@
         <div class="modal sm:max-w-2xl">
             <div class="modal-header"><h3 class="modal-title">Чек</h3><button class="btn-icon btn-ghost" @click="proof.open = false"><i class="fa-solid fa-xmark"></i></button></div>
             <div class="modal-body">
-                <template x-if="proof.item && proof.item.proof_kind === 'photo'"><img :src="proofUrl(proof.item)" alt="Чек" class="mx-auto max-h-[70vh] rounded-xl"></template>
+                <template x-if="proof.item && proof.item.proof_kind === 'photo'">
+                    <div class="text-center"><img :src="proofUrl(proof.item)" alt="Чек" class="mx-auto max-h-[70vh] rounded-xl">
+                    <a class="btn-secondary btn-sm mt-3" :href="proofUrl(proof.item)" target="_blank" rel="noopener"><i class="fa-solid fa-up-right-from-square"></i>Открыть в полном размере</a></div>
+                </template>
                 <template x-if="proof.item && proof.item.proof_kind !== 'photo'">
                     <div class="text-center"><i class="fa-solid fa-file-lines text-4xl text-ink-3"></i><p class="mt-2 font-bold" x-text="proof.item.proof_name"></p>
                     <a class="btn-primary mt-3" :href="proofUrl(proof.item)" target="_blank" rel="noopener">Открыть файл</a></div>

@@ -35,6 +35,18 @@ def money(totals: Dict[str, int]) -> str:
     return " + ".join(parts) or "0"
 
 
+def proof_caption(box: dict, items: List[dict], username: str, source: str = "бот") -> str:
+    """Подпись к чеку в канале-хранилище: по ней чек легко найти поиском по каналу."""
+    totals: Dict[str, int] = {}
+    for it in items:
+        totals[it["currency"]] = totals.get(it["currency"], 0) + (it.get("amount") or 0)
+    labels = sorted({i.get("order_label") or "без номера" for i in items})
+    return (f"🧾 Чек · @{(username or '').lstrip('@').lower()} · {source}\n"
+            f"📦 {box['title']}\n"
+            f"Сумма: {money(totals)} · позиций: {len(items)}\n"
+            f"Разборы: {', '.join(labels)[:300]}")
+
+
 def fmt_deadline(value) -> Optional[str]:
     if not value:
         return None

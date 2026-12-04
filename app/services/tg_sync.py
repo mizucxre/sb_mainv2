@@ -106,6 +106,49 @@ async def _fetch(client: httpx.AsyncClient, chat: str, mid: int) -> Optional[dic
     }
 
 
+_PHOTO_HOSTS = (".telesco.pe", ".telegram.org", ".t.me")
+
+
+def _safe_photo_url(url: Optional[str]) -> bool:
+    """Качаем только с CDN Telegram — ссылка лежит в базе, не даём ходить куда попало."""
+    from urllib.parse import urlparse
+    try:
+        parsed = urlparse(url or "")
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and any(host.endswith(h) or host == h.lstrip(".") for h in _PHOTO_HOSTS)
+
+
+async def fetch_post_photo(message_id: int, url: Optional[str], chat: str = CHAT) -> Optional[bytes]:
+    """Фото статусного поста. Ссылки CDN Telegram со временем протухают — тогда берём свежую из поста."""
+    from app.services.media import BROWSER_IMAGES, sniff
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; SEABLUU-admin-sync)"}
+    async with httpx.AsyncClient(timeout=20, headers=headers, follow_redirects=True) as client:
+        for attempt in range(2):
+            if _safe_photo_url(url):
+                try:
+                    r = await client.get(url)
+                    if r.status_code == 200 and sniff(r.content) in BROWSER_IMAGES:
+                        return r.content
+                except httpx.HTTPError:
+                    pass
+            if attempt:
+                break
+            try:
+                post = await _fetch(client, chat, message_id)
+            except RuntimeError:
+                return None
+            fresh = post and post.get("photo_url")
+            if not fresh or fresh == url:
+                return None
+            url = fresh
+            async with db.pool.acquire() as conn:
+                await conn.execute("UPDATE tg_status_posts SET photo_url = $3 WHERE chat = $1 AND message_id = $2",
+                                   chat, message_id, fresh)
+    return None
+
+
 async def sync_status_group(job: dict, actor: str, chat: str = CHAT, rescan: int = 0):
     """Прочитать новые сообщения группы статусов. job — словарь прогресса (см. notify.start_job)."""
     async with db.pool.acquire() as conn:

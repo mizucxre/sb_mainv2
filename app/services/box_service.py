@@ -411,6 +411,14 @@ class BoxService:
         return [dict(r) for r in rows]
 
     @staticmethod
+    async def set_proof_media(item_ids: List[int], file_id: str, media_id: int):
+        """Связать строки с копией чека в канале-хранилище (если чек за это время не сменился)."""
+        async with db.pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE box_items SET proof_media_id = $1 WHERE id = ANY($2) AND proof_file_id = $3",
+                media_id, item_ids, file_id)
+
+    @staticmethod
     async def boxes_for_user(username: str) -> List[dict]:
         """Опубликованные коробки, где у пользователя есть строки."""
         async with db.pool.acquire() as conn:

@@ -5,8 +5,10 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
-from app.services.box_notify import invoice_text, keyboard, money, public_url
+from app.services import media
+from app.services.box_notify import invoice_text, keyboard, money, proof_caption, public_url
 from app.services.box_service import BoxService, norm_username
+from app.services.notify import run_in_background
 from app.utils.keyboards import BACK_KB, MAIN_KB
 
 logger = logging.getLogger(__name__)
@@ -132,6 +134,7 @@ async def proof_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if msg.photo:
         file_id, kind, name, size = msg.photo[-1].file_id, "photo", "photo.jpg", msg.photo[-1].file_size or 0
+        tg_type, mime = "photo", "image/jpeg"
     elif msg.document:
         doc = msg.document
         mime = (doc.mime_type or "").lower()
@@ -139,6 +142,7 @@ async def proof_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await msg.reply_text("Нужен скриншот или PDF-файл чека. Этот формат я не могу принять.", reply_markup=BACK_KB)
             return
         file_id, kind, name, size = doc.file_id, ("photo" if mime.startswith("image/") else "document"), doc.file_name or "чек", doc.file_size or 0
+        tg_type = "document"
     else:
         return
     if size > MAX_PROOF_BYTES:
@@ -164,6 +168,21 @@ async def proof_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "Как только админ подтвердит оплату, я пришлю сообщение. Обычно это занимает до суток.",
         reply_markup=MAIN_KB)
     logger.info(f"Box {box['id']}: payment proof from @{norm_username(user.username)} ({len(claimed)} items)")
+    run_in_background(archive_proof(box, claimed, user.username or "", file_id, tg_type, kind, mime, name, size))
+
+
+async def archive_proof(box: dict, items: list, username: str, file_id: str, tg_type: str,
+                        kind: str, mime: str, name: str, size: int):
+    """Копия чека в канал-хранилище (фоном: клиенту уже ответили)."""
+    media_id = await media.archive(
+        file_id, tg_type, kind=kind, mime=mime, name=name, size=size, source="box_proof",
+        ref=f"box:{box['id']}", caption=proof_caption(box, items, username),
+        created_by=f"@{norm_username(username)}")
+    if media_id:
+        try:
+            await BoxService.set_proof_media([i["id"] for i in items], file_id, media_id)
+        except Exception as e:
+            logger.error(f"Box {box['id']}: can't link proof to media {media_id}: {e}")
 
 
 def register(application):

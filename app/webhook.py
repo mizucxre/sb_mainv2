@@ -165,6 +165,7 @@ async def health():
         database = "connected"
     except Exception:
         database = "error"
+    from app.services import media
     return {"status": "ok" if database == "connected" else "degraded", "database": database,
-            "bot": application is not None}
+            "bot": application is not None, "media_storage": media.configured()}
 
