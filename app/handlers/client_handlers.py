@@ -36,6 +36,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "Если что-то пошло не так — нажми «Помощь»"
     )
     await reply_markdown_animated(update, context, hello, reply_markup=MAIN_KB)
+    from app.handlers.miniapp_handlers import open_app_kb
+    await update.message.reply_text(
+        "📱 Всё то же — разборы, коробки с оплатой и адрес — удобнее в приложении:",
+        reply_markup=open_app_kb())
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Команда /help"""

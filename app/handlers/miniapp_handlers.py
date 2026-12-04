@@ -43,15 +43,22 @@ async def link_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Вход через Telegram для вас пока выключен — его включает супер-администратор.")
 
 
+# Результат последней настройки кнопки меню — виден в /health (логи Koyeb смотреть неудобно)
+MENU_STATUS = {"state": "not set"}
+
+
 async def setup_menu_button(bot):
-    """Кнопка меню бота (слева от поля ввода) открывает мини-апп."""
-    if not PUBLIC_URL:
-        return
+    """Кнопка меню бота (слева от поля ввода) открывает мини-апп — для всех чатов с ботом."""
+    url = app_url()
     try:
-        await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="SEABLUU", web_app=WebAppInfo(app_url())))
-        logger.info(f"Menu button → {app_url()}")
+        await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="SEABLUU", web_app=WebAppInfo(url)))
+        MENU_STATUS.clear()
+        MENU_STATUS.update(state="ok", url=url)
+        logger.info(f"Menu button → {url}")
     except Exception as e:
-        logger.warning(f"Can't set menu button: {e}")
+        MENU_STATUS.clear()
+        MENU_STATUS.update(state="error", url=url, error=str(e)[:200])
+        logger.warning(f"Can't set menu button ({url}): {e}")
 
 
 def register(application):

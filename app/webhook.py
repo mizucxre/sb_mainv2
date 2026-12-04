@@ -47,9 +47,6 @@ async def _build_application() -> Application:
     else:
         logger.warning("⚠️ PUBLIC_URL is empty - using polling")
 
-    from app.handlers.miniapp_handlers import setup_menu_button
-    await setup_menu_button(app_.bot)
-
     logger.info("✅ Application built successfully")
     return app_
     
@@ -79,6 +76,10 @@ async def on_startup():
         await application.initialize()
         await application.start()
         logger.info("✅ Bot started successfully")
+
+        # Кнопка меню «SEABLUU» → мини-апп
+        from app.handlers.miniapp_handlers import setup_menu_button
+        await setup_menu_button(application.bot)
         
         # Запуск Admin Bot (если сконфигурирован)
         from app.admin_bot import start_admin_bot, get_admin_bot_app
@@ -172,7 +173,9 @@ async def health():
         database = "connected"
     except Exception:
         database = "error"
+    from app.handlers.miniapp_handlers import MENU_STATUS
     from app.services import media
     return {"status": "ok" if database == "connected" else "degraded", "database": database,
-            "bot": application is not None, "media_storage": media.configured()}
+            "bot": application is not None, "media_storage": media.configured(),
+            "menu_button": MENU_STATUS.get("state"), "menu_button_error": MENU_STATUS.get("error")}
 
