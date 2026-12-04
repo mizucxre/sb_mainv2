@@ -56,7 +56,7 @@
 
     <template x-if="!loading && !boxes.length">
         <div class="card"><div class="empty-state">
-            <img src="/admin/static/img/jelly.webp" alt="">
+            <img src="/admin/static/img/jelly.svg" alt="">
             <h3>Коробок пока нет</h3>
             <p>Создайте коробку, добавьте разборы или вставьте строки из Google-таблицы — и отправьте ссылку в канал.</p>
             {% if can("orders.edit") %}<button class="btn-primary mt-4" @click="openCreate()"><i class="fa-solid fa-plus"></i>Создать коробку</button>{% endif %}

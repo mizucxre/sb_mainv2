@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <meta name="theme-color" content="#0b2357">
+    <meta name="theme-color" content="#eaf8ff">
     <title>{% block title %}{% block page_title %}{% endblock %} · SEABLUU{% endblock %}</title>
     <script>
         (function () {
@@ -23,7 +23,7 @@
     <meta name="apple-mobile-web-app-title" content="SEABLUU">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap&subset=cyrillic" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&family=Pangolin&display=swap&subset=cyrillic" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
     <link href="/admin/static/css/app.css?v={{ asset_version }}" rel="stylesheet">
     <script>
@@ -42,6 +42,7 @@
     {% block head %}{% endblock %}
 </head>
 <body class="min-h-screen" x-data="{ drawer: false, userMenu: false }" @keydown.escape.window="drawer = false; userMenu = false">
+<div class="sea-bubbles" aria-hidden="true"><i style="--x:6%;--s:12px;--t:14s;--d:-2s"></i><i style="--x:19%;--s:7px;--t:11s;--d:-7s"></i><i style="--x:37%;--s:16px;--t:17s;--d:-4s"></i><i style="--x:58%;--s:9px;--t:12s;--d:-9s"></i><i style="--x:74%;--s:14px;--t:15s;--d:-1s"></i><i style="--x:90%;--s:8px;--t:13s;--d:-6s"></i></div>
 
 {% set nav = [
     {"section": "Работа"},
@@ -86,7 +87,7 @@
 
 {% macro brand() %}
 <a href="/admin/" class="flex items-center gap-3 px-2">
-    <img src="/admin/static/img/logo-256.webp" alt="SEABLUU" class="h-11 w-11 rounded-2xl ring-2 ring-white/25 object-cover">
+    <img src="/admin/static/img/logo-256.webp" alt="SEABLUU" class="h-11 w-11 rounded-[14px] border-[2.5px] border-white object-cover">
     <div class="leading-tight">
         <div class="text-[17px] font-black tracking-wide text-white">SEABLUU</div>
         <div class="text-[11px] font-bold uppercase tracking-[0.18em] text-aqua">shoppe admin</div>
@@ -94,7 +95,7 @@
 </a>
 {% endmacro %}
 
-<div class="flex min-h-screen">
+<div class="relative z-[1] flex min-h-screen">
     {# ---------- Сайдбар (десктоп) ---------- #}
     <aside class="app-sidebar fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col lg:flex">
         <div class="px-4 pb-2 pt-6">{{ brand() }}</div>

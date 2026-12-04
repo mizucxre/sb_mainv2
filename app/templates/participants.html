@@ -188,7 +188,7 @@
         {# пусто #}
         <template x-if="!loading && !rows.length">
             <div class="empty-state">
-                <img src="/admin/static/img/jelly.webp" alt="">
+                <img src="/admin/static/img/jelly.svg" alt="">
                 <h3 x-text="filterActive ? 'Никого не нашлось' : 'Участников пока нет'"></h3>
                 <p x-text="filterActive ? (f.paid === 'false' && !f.search && !f.order_id && !f.stage ? 'Все оплатили — ура!' : 'Попробуйте изменить фильтры или поиск.') : 'Участники появляются, когда в поле «Клиенты» заказа указаны @username.'"></p>
                 <button class="btn-secondary mt-4" x-show="filterActive" @click="resetFilters()">Сбросить фильтры</button>

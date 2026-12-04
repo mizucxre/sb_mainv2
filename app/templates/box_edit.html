@@ -192,7 +192,7 @@
 
                 <template x-if="!groupsView.length">
                     <div class="card"><div class="empty-state">
-                        <img src="/admin/static/img/jelly.webp" alt="">
+                        <img src="/admin/static/img/jelly.svg" alt="">
                         <h3 x-text="items.length ? 'Ничего не нашлось' : 'Строк пока нет'"></h3>
                         <p x-text="items.length ? 'Измените поиск или фильтр.' : 'Выберите разборы выше — участники добавятся сами.'"></p>
                     </div></div>
@@ -203,7 +203,7 @@
         {# ================= НА ПРОВЕРКЕ ================= #}
         <section x-show="tab === 'review'">
             <template x-if="!claimedGroups.length">
-                <div class="card"><div class="empty-state"><img src="/admin/static/img/jelly.webp" alt=""><h3>Нечего проверять</h3><p>Когда клиент нажмёт «Я оплатил» в боте и пришлёт чек, он появится здесь.</p></div></div>
+                <div class="card"><div class="empty-state"><img src="/admin/static/img/jelly.svg" alt=""><h3>Нечего проверять</h3><p>Когда клиент нажмёт «Я оплатил» в боте и пришлёт чек, он появится здесь.</p></div></div>
             </template>
             <div class="grid gap-4 xl:grid-cols-2">
                 <template x-for="g in claimedGroups" :key="g.username">

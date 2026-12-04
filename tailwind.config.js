@@ -13,6 +13,7 @@ module.exports = {
       fontFamily: {
         sans: ["Nunito", "ui-rounded", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
         display: ["Nunito", "ui-rounded", "system-ui", "sans-serif"],
+        hand: ["Pangolin", "Comic Sans MS", "cursive"],
       },
       colors: {
         bg: v("bg"),
@@ -36,11 +37,12 @@ module.exports = {
         mint: { DEFAULT: v("mint"), soft: v("mint-soft"), ink: v("mint-ink") },
         danger: { DEFAULT: v("danger"), soft: v("danger-soft"), ink: v("danger-ink") },
       },
-      borderRadius: { xl: "14px", "2xl": "18px", "3xl": "24px" },
+      borderRadius: { xl: "16px", "2xl": "20px", "3xl": "26px" },
       boxShadow: {
-        card: "0 1px 2px rgb(var(--shadow) / 0.06), 0 8px 24px -12px rgb(var(--shadow) / 0.18)",
-        pop: "0 12px 40px -12px rgb(var(--shadow) / 0.35)",
-        glow: "0 6px 20px -6px rgb(var(--ocean-500) / 0.55)",
+        // жёсткие тени-«стикеры», как на лендинге
+        card: "5px 5px 0 rgb(var(--hard) / var(--hard-a))",
+        pop: "8px 8px 0 rgb(var(--hard) / var(--hard-a))",
+        glow: "3px 3px 0 rgb(var(--hard) / var(--hard-a))",
       },
       keyframes: {
         bob: { "0%,100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-6px)" } },

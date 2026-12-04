@@ -147,7 +147,7 @@
         {# пусто #}
         <template x-if="!loading && !items.length">
             <div class="empty-state">
-                <img src="/admin/static/img/jelly.webp" alt="">
+                <img src="/admin/static/img/jelly.svg" alt="">
                 <h3 x-text="f.search || f.city ? 'Ничего не нашлось' : 'Адресов пока нет'"></h3>
                 <p x-text="f.search || f.city ? 'Попробуйте изменить запрос или выбрать другой город.' : 'Клиенты заполняют адрес доставки сами — в Telegram-боте.'"></p>
                 <button class="btn-secondary mt-4" x-show="f.search || f.city" @click="f.search = ''; f.city = ''; load()">Сбросить</button>

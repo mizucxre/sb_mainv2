@@ -3,15 +3,15 @@
 {% block content %}
 <div x-data="dashboard()" x-init="load()">
     {# ---------- Приветствие ---------- #}
-    <section class="relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-ocean-800 via-ocean-700 to-ocean-500 p-5 text-white shadow-card sm:p-7">
+    <section class="relative mb-6 overflow-hidden rounded-[26px] border-[2.5px] border-[#0a1c46] bg-gradient-to-br from-ocean-700 via-ocean-600 to-ocean-400 p-5 text-white shadow-card sm:p-7">
         <span class="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-aqua/25 blur-2xl"></span>
         <span class="absolute bottom-0 left-1/3 h-24 w-24 rounded-full bg-blush/25 blur-2xl"></span>
         <i class="fa-solid fa-star sparkle right-[38%] top-6 text-sm"></i>
         <i class="fa-regular fa-star sparkle right-[30%] bottom-6 text-xs text-blush"></i>
         <div class="relative flex items-center gap-5">
             <div class="min-w-0 flex-1">
-                <p class="text-sm font-bold text-aqua" x-text="greeting"></p>
-                <h1 class="mt-1 text-2xl !text-white sm:text-3xl">{{ current_admin.username }}, привет! 🫧</h1>
+                <p class="inline-block -rotate-2 font-hand text-[20px] text-aqua" x-text="greeting"></p>
+                <h1 class="mt-1 text-[28px] !text-white sm:text-[36px]">{{ current_admin.username }}, привет! 🫧</h1>
                 <p class="mt-2 max-w-xl text-sm font-semibold text-white/75">
                     <template x-if="data">
                         <span>Сейчас в работе <b class="text-white" x-text="data.active_orders"></b> <span x-text="plural(data.active_orders, 'заказ', 'заказа', 'заказов')"></span>,
@@ -20,12 +20,12 @@
                     <template x-if="!data"><span>Загружаем сводку…</span></template>
                 </p>
                 <div class="mt-4 flex flex-wrap gap-2">
-                    {% if can("orders.create") %}<a href="/admin/orders/new" class="btn btn-sm bg-white text-ocean-800 hover:bg-ocean-50"><i class="fa-solid fa-plus"></i>Новый заказ</a>{% endif %}
-                    {% if can("orders.create") %}<a href="/admin/import" class="btn btn-sm bg-white/15 text-white hover:bg-white/25"><i class="fa-solid fa-file-import"></i>Импорт из Excel</a>{% endif %}
-                    {% if can("broadcast.send") %}<a href="/admin/broadcast" class="btn btn-sm bg-white/15 text-white hover:bg-white/25"><i class="fa-solid fa-paper-plane"></i>Рассылка</a>{% endif %}
+                    {% if can("orders.create") %}<a href="/admin/orders/new" class="btn btn-sm bg-[#fffdf8] text-ocean-800"><i class="fa-solid fa-plus"></i>Новый заказ</a>{% endif %}
+                    {% if can("orders.create") %}<a href="/admin/import" class="btn btn-sm bg-blush text-ocean-900"><i class="fa-solid fa-file-import"></i>Импорт из Excel</a>{% endif %}
+                    {% if can("broadcast.send") %}<a href="/admin/broadcast" class="btn btn-sm bg-blush text-ocean-900"><i class="fa-solid fa-paper-plane"></i>Рассылка</a>{% endif %}
                 </div>
             </div>
-            <img src="/admin/static/img/jelly.webp" alt="" class="hidden h-32 w-32 shrink-0 animate-bob rounded-full object-cover shadow-pop ring-4 ring-white/20 sm:block">
+            <img src="/admin/static/img/jelly.svg" alt="" class="hidden h-40 w-40 shrink-0 animate-bob drop-shadow-[5px_6px_0_rgba(0,0,0,0.25)] sm:block">
         </div>
     </section>
 
@@ -172,7 +172,7 @@
                 </a>
             </template>
             <template x-if="data && !data.recent_orders.length">
-                <div class="empty-state"><img src="/admin/static/img/jelly.webp" alt=""><h3>Заказов пока нет</h3><p>Создайте первый заказ или импортируйте их из Excel.</p></div>
+                <div class="empty-state"><img src="/admin/static/img/jelly.svg" alt=""><h3>Заказов пока нет</h3><p>Создайте первый заказ или импортируйте их из Excel.</p></div>
             </template>
         </div>
     </section>
