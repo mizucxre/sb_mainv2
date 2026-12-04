@@ -151,6 +151,12 @@ async def telegram_admin(request: Request):
 from app.site import router as site_router
 app.include_router(site_router)
 
+@app.api_route("/ping", methods=["GET", "HEAD"])
+async def ping():
+    """Для пингера, который не даёт Koyeb усыпить инстанс. Без запроса в БД — Neon может спать."""
+    return Response(content="ok", media_type="text/plain", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/health")
 async def health():
     try:
