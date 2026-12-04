@@ -54,10 +54,13 @@
     const res = await api(url, { raw: true });
     const blob = await res.blob();
     const cd = res.headers.get("content-disposition") || "";
+    const utf = cd.match(/filename\*=UTF-8''([^;]+)/i);
     const m = cd.match(/filename="?([^";]+)"?/);
+    let name = m ? m[1] : fallbackName || "export.xlsx";
+    try { if (utf) name = decodeURIComponent(utf[1]); } catch (e) {}
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = m ? m[1] : fallbackName || "export.xlsx";
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);

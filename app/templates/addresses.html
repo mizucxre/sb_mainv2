@@ -2,6 +2,7 @@
 {% block page_title %}Адреса{% endblock %}
 {% block content %}
 <div x-data="addressesPage()" x-init="init()">
+    {% with tab = "addresses" %}{% include "_addresses_tabs.html" %}{% endwith %}
 
     {# ---------- Заголовок ---------- #}
     <div class="page-header">

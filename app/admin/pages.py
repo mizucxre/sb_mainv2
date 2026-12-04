@@ -148,6 +148,16 @@ async def addresses_page(request: Request, admin: dict = Depends(require("addres
     return render(request, "addresses.html", admin, "addresses")
 
 
+@router.get("/addresses/registries", response_class=HTMLResponse)
+async def registries_page(request: Request, admin: dict = Depends(require("addresses.export"))):
+    return render(request, "registries.html", admin, "addresses")
+
+
+@router.get("/addresses/registries/{registry_id}", response_class=HTMLResponse)
+async def registry_page(registry_id: int, request: Request, admin: dict = Depends(require("addresses.export"))):
+    return render(request, "registry_edit.html", admin, "addresses", registry_id=registry_id)
+
+
 @router.get("/reports", response_class=HTMLResponse)
 async def reports_page(request: Request, admin: dict = Depends(require("reports.view"))):
     return render(request, "reports.html", admin, "reports")

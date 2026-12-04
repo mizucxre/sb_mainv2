@@ -231,6 +231,21 @@
   .input-icon { @apply relative; }
   .input-icon > i { @apply pointer-events-none absolute left-3.5 top-1/2 z-[1] -translate-y-1/2 text-sm text-ink-3; }
   .input-icon > .input { @apply pl-10; }
+  /* поле-ячейка: плотные таблицы-редакторы (реестр) — без контура-стикера */
+  .cell {
+    @apply block w-full min-w-0 rounded-xl bg-surface-2 px-2.5 py-2 text-base font-bold text-ink placeholder:font-semibold placeholder:text-ink-3 sm:text-[14px];
+    min-height: 40px;
+    border: 2px solid transparent;
+    transition: border-color .15s, background-color .15s;
+  }
+  .cell:hover { border-color: rgb(var(--line)); }
+  .cell:focus { @apply bg-surface outline-none; border-color: rgb(var(--ocean-500)); }
+  .cell.is-missing { border-color: rgb(var(--danger) / .45); border-style: dashed; }
+  /* переключатель из 2–3 вариантов */
+  .seg { @apply inline-flex shrink-0 items-center gap-0.5 rounded-full bg-surface-2 p-0.5; border: 2px solid rgb(var(--edge)); }
+  .seg > button { @apply inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-black text-ink-2 transition hover:text-ink; }
+  .seg > button.active { @apply bg-aqua-soft text-ink; }
+  .seg > button.active.is-skip { @apply bg-surface-3; }
   .checkbox { @apply h-[18px] w-[18px] cursor-pointer rounded-md text-ocean-600 accent-[rgb(var(--ocean-600))]; }
   .switch {
     @apply relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full bg-surface-3 transition;

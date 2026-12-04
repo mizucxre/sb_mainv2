@@ -135,7 +135,7 @@ def _posts_from_page(doc: str) -> List[dict]:
         pid = re.search(r'data-post="[^/]+/(\d+)"', block)
         if not pid:
             continue
-        m = re.search(r'class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', block, re.S)
+        m = re.search(r'class="tgme_widget_message_text js-message_text[^"]*"[^>]*>(.*?)</div>', block, re.S)  # свой текст, не цитата ответа
         text = ""
         if m:
             text = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", "\n", m.group(1)))).strip()

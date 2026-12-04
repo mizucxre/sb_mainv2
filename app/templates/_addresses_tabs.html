@@ -1,0 +1,7 @@
+{# Вкладки раздела «Адреса»: адреса клиентов и реестры отправки. tab = 'addresses' | 'registries' #}
+{% if can("addresses.export") %}
+<nav class="tabs mb-4 w-fit max-w-full" aria-label="Раздел адресов">
+    <a href="/admin/addresses" class="tab {{ 'active' if tab == 'addresses' }}"><i class="fa-solid fa-location-dot mr-1.5"></i>Адреса</a>
+    <a href="/admin/addresses/registries" class="tab {{ 'active' if tab == 'registries' }}"><i class="fa-solid fa-table-list mr-1.5"></i>Реестры</a>
+</nav>
+{% endif %}

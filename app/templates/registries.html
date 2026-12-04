@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block page_title %}Реестры{% endblock %}
+{% block content %}
+<div x-data="registriesPage()">
+    {% with tab = "registries" %}{% include "_addresses_tabs.html" %}{% endwith %}
+
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Реестры отправки</h1>
+            <p class="page-subtitle">Посылки и письма по Казахстану — в Excel для Казпочты</p>
+        </div>
+    </div>
+
+    {# ---------- новый реестр ---------- #}
+    <section class="card card-pad mb-5">
+        <label class="label" for="regSource">Ссылка на пост с оплатами или его текст</label>
+        <textarea id="regSource" class="textarea !min-h-[96px]" x-model="source" maxlength="12000"
+                  placeholder="https://t.me/seabluuproofs/3218 — или вставьте сюда сам текст поста"
+                  @keydown.ctrl.enter="fromPost()" @keydown.meta.enter="fromPost()"></textarea>
+        <p class="hint">Ники, суммы и пометки разберём сами, адреса подставим из базы. «Письмом» и суммы до 1000 тг — в письма, остальное — в посылки; всё можно поправить.</p>
+        <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+            <button class="btn-primary" :disabled="busy || !source.trim()" @click="fromPost()">
+                <i class="fa-solid" :class="busy === 'post' ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"></i>Собрать реестр
+            </button>
+            <button class="btn-secondary" :disabled="!!busy" @click="manual()">
+                <i class="fa-solid" :class="busy === 'manual' ? 'fa-spinner fa-spin' : 'fa-pen'"></i>Пустой реестр вручную
+            </button>
+        </div>
+    </section>
+
+    {# ---------- список ---------- #}
+    <div class="card overflow-hidden">
+        <div class="card-header">
+            <h2 class="card-title">Все реестры</h2>
+            <span class="badge badge-neutral tabular" x-show="items.length" x-text="items.length"></span>
+        </div>
+        <template x-if="loading && !items.length"><div class="space-y-3 p-4"><template x-for="i in 3"><div class="skeleton h-16"></div></template></div></template>
+        <template x-for="r in items" :key="r.id">
+            <div class="flex items-center gap-3 border-b border-line/70 px-4 py-3.5 last:border-b-0 sm:px-5">
+                <a :href="`/admin/addresses/registries/${r.id}`" class="min-w-0 flex-1 group">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span class="font-extrabold group-hover:text-primary" x-text="r.title"></span>
+                        <span class="badge badge-danger" x-show="r.counts.no_address" x-text="`${r.counts.no_address} без адреса`"></span>
+                        <span class="badge badge-warn" x-show="r.counts.check" x-text="`${r.counts.check} проверить`"></span>
+                    </div>
+                    <div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-ink-2">
+                        <span><i class="fa-solid fa-box text-xs text-ink-3"></i> <b class="tabular" x-text="r.counts.parcel"></b> <span x-text="plural(r.counts.parcel, 'посылка', 'посылки', 'посылок')"></span></span>
+                        <span><i class="fa-solid fa-envelope text-xs text-ink-3"></i> <b class="tabular" x-text="r.counts.letter"></b> <span x-text="plural(r.counts.letter, 'письмо', 'письма', 'писем')"></span></span>
+                        <span class="text-ink-3" x-text="timeAgo(r.updated_at) + (r.updated_by ? ' · ' + r.updated_by : '')" :title="fmtDateTime(r.updated_at)"></span>
+                    </div>
+                </a>
+                <button class="btn-secondary btn-sm shrink-0" @click="exportXlsx(r)" :disabled="exporting === r.id || !(r.counts.parcel + r.counts.letter)" title="Скачать Excel">
+                    <i class="fa-solid" :class="exporting === r.id ? 'fa-spinner fa-spin' : 'fa-file-excel'"></i><span class="hidden sm:inline">Excel</span>
+                </button>
+            </div>
+        </template>
+        <template x-if="!loading && !items.length">
+            <div class="empty-state">
+                <img src="/admin/static/img/jelly.svg" alt="">
+                <h3>Реестров пока нет</h3>
+                <p>Вставьте ссылку на пост «Оплата за отправку» — соберём реестр за пару секунд.</p>
+            </div>
+        </template>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function registriesPage() {
+    return {
+        items: [], loading: true, source: "", busy: "", exporting: null,
+        async init() {
+            try { this.items = (await api("/admin/api/registries")).registries; }
+            catch (e) { toastError(e); }
+            finally { this.loading = false; }
+        },
+        async create(body, kind) {
+            this.busy = kind;
+            try {
+                const d = await api("/admin/api/registries", { method: "POST", body });
+                location.href = `/admin/addresses/registries/${d.registry.id}`;
+            } catch (e) { toastError(e); this.busy = ""; }
+        },
+        fromPost() { if (this.source.trim() && !this.busy) this.create({ source: this.source.trim() }, "post"); },
+        manual() { this.create({ mode: "manual" }, "manual"); },
+        async exportXlsx(r) {
+            this.exporting = r.id;
+            try { await download(`/admin/api/registries/${r.id}/xlsx`, `${r.title}.xlsx`); }
+            catch (e) { toastError(e); }
+            finally { this.exporting = null; }
+        },
+    };
+}
+</script>
+{% endblock %}

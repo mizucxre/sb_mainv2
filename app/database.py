@@ -325,6 +325,21 @@ class Database:
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_client_events_created ON client_events(created_at DESC)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_client_events_user ON client_events(user_id, created_at DESC)')
 
+            # ---- Реестры отправки по Казахстану (новая таблица) ----
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS registries (
+                    id SERIAL PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    source_url TEXT,
+                    source_text TEXT,
+                    items JSONB NOT NULL DEFAULT '[]',
+                    created_by VARCHAR(100),
+                    updated_by VARCHAR(100),
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            ''')
+
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_box ON box_items(box_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_username ON box_items(lower(username))')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_events_box ON box_events(box_id, created_at)')

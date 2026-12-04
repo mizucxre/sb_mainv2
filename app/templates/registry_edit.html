@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% block page_title %}Реестр{% endblock %}
+{% block content %}
+<div x-data="registryPage({{ registry_id }})" @input="changed()">
+    <a href="/admin/addresses/registries" class="mb-3 inline-flex items-center gap-2 text-sm font-bold text-ink-2 hover:text-ink"><i class="fa-solid fa-arrow-left"></i>Все реестры</a>
+
+    <template x-if="!reg"><div class="space-y-4"><div class="skeleton h-40 rounded-2xl"></div><div class="skeleton h-80 rounded-2xl"></div></div></template>
+
+    <template x-if="reg">
+    <div>
+        {# ---------- конфликт / ошибка сохранения ---------- #}
+        <div class="card card-pad mb-4 !border-danger/50" x-show="saveState === 'conflict' || saveState === 'error'" x-cloak>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex items-start gap-2 font-bold text-danger-ink"><i class="fa-solid fa-triangle-exclamation mt-1"></i><span x-text="saveError"></span></div>
+                <button class="btn-secondary btn-sm shrink-0" x-show="saveState === 'conflict'" @click="location.reload()"><i class="fa-solid fa-rotate"></i>Обновить</button>
+                <button class="btn-secondary btn-sm shrink-0" x-show="saveState === 'error'" @click="save()"><i class="fa-solid fa-rotate-right"></i>Повторить</button>
+            </div>
+        </div>
+
+        {# ---------- шапка ---------- #}
+        <section class="card card-pad mb-4">
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                <div class="min-w-0 flex-1">
+                    <input class="cell !min-h-[48px] !bg-transparent !px-1 !text-[26px] !font-black leading-tight hover:!bg-surface-2 focus:!bg-surface-2 sm:!text-[30px]"
+                           x-model="reg.title" maxlength="120" aria-label="Название реестра" placeholder="Название реестра">
+                    <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm text-ink-2">
+                        <span class="inline-flex items-center gap-1.5 font-bold" :class="saveTone">
+                            <i class="fa-solid" :class="saveIcon"></i><span x-text="saveText"></span>
+                        </span>
+                        <a x-show="reg.source_url" :href="reg.source_url" target="_blank" rel="noopener" class="link text-sm">пост в Telegram</a>
+                        <button x-show="reg.source_text" class="font-bold text-ink-2 underline decoration-dotted underline-offset-4 hover:text-ink" @click="showSource = !showSource" x-text="showSource ? 'скрыть текст поста' : 'текст поста'"></button>
+                        <span class="text-ink-3" x-text="'создал ' + (reg.created_by || '—') + ' · ' + fmtDateTime(reg.created_at)"></span>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button class="btn-primary" @click="exportXlsx()" :disabled="exporting || !(counts.parcel + counts.letter)">
+                        <i class="fa-solid" :class="exporting ? 'fa-spinner fa-spin' : 'fa-file-excel'"></i>Скачать Excel
+                    </button>
+                    <button class="btn-secondary" @click="fillMissing()" :disabled="filling || !counts.no_address" title="Подставить адреса из базы тем, у кого их нет">
+                        <i class="fa-solid" :class="filling ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"></i>Подтянуть адреса
+                    </button>
+                    <button class="btn-ghost btn-icon" @click="remove()" title="Удалить реестр" aria-label="Удалить реестр"><i class="fa-regular fa-trash-can"></i></button>
+                </div>
+            </div>
+            <pre x-show="showSource" x-cloak class="mt-3 max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-surface-2 p-3 text-sm text-ink-2" x-text="reg.source_text"></pre>
+
+            <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <button class="rounded-2xl bg-surface-2 p-3 text-left transition hover:bg-surface-3" @click="filter = filter === 'parcel' ? 'all' : 'parcel'" :class="filter === 'parcel' && 'ring-2 ring-ocean-500'">
+                    <div class="text-xs font-bold text-ink-3"><i class="fa-solid fa-box"></i> Посылки</div>
+                    <div class="mt-0.5 text-2xl font-black tabular" x-text="counts.parcel"></div>
+                </button>
+                <button class="rounded-2xl bg-surface-2 p-3 text-left transition hover:bg-surface-3" @click="filter = filter === 'letter' ? 'all' : 'letter'" :class="filter === 'letter' && 'ring-2 ring-ocean-500'">
+                    <div class="text-xs font-bold text-ink-3"><i class="fa-solid fa-envelope"></i> Письма</div>
+                    <div class="mt-0.5 text-2xl font-black tabular" x-text="counts.letter"></div>
+                </button>
+                <button class="rounded-2xl p-3 text-left transition" @click="filter = filter === 'no_address' ? 'all' : 'no_address'"
+                        :class="[counts.no_address ? 'bg-danger-soft text-danger-ink' : 'bg-surface-2', filter === 'no_address' && 'ring-2 ring-danger']">
+                    <div class="text-xs font-bold opacity-80"><i class="fa-solid fa-location-crosshairs"></i> Без адреса</div>
+                    <div class="mt-0.5 text-2xl font-black tabular" x-text="counts.no_address"></div>
+                </button>
+                <button class="rounded-2xl p-3 text-left transition" @click="filter = filter === 'check' ? 'all' : 'check'"
+                        :class="[counts.check ? 'bg-star-soft text-star-ink' : 'bg-surface-2', filter === 'check' && 'ring-2 ring-star']">
+                    <div class="text-xs font-bold opacity-80"><i class="fa-solid fa-circle-question"></i> Проверить тип</div>
+                    <div class="mt-0.5 text-2xl font-black tabular" x-text="counts.check"></div>
+                </button>
+            </div>
+            <div class="mt-3 flex items-center justify-between gap-2" x-show="filter !== 'all'" x-cloak>
+                <span class="text-sm font-bold text-ink-2" x-text="filterLabel"></span>
+                <button class="btn-ghost btn-sm" @click="filter = 'all'"><i class="fa-solid fa-xmark"></i>Показать всё</button>
+            </div>
+        </section>
+
+        {# ---------- разделы ---------- #}
+        <template x-for="sec in sections" :key="sec.kind">
+            <section class="card mb-4 overflow-hidden" x-show="sec.kind !== 'skip' || counts.skip">
+                <div class="card-header">
+                    <div class="flex min-w-0 items-center gap-2">
+                        <i class="fa-solid text-ink-3" :class="sec.icon"></i>
+                        <h2 class="card-title" x-text="sec.title"></h2>
+                        <span class="badge badge-neutral tabular" x-text="counts[sec.kind]"></span>
+                    </div>
+                    <button class="btn-secondary btn-sm shrink-0" x-show="sec.kind !== 'skip'" @click="openAdd(sec.kind)"><i class="fa-solid fa-plus"></i>Добавить</button>
+                </div>
+                <p class="px-4 pt-3 text-sm text-ink-3 sm:px-5" x-show="sec.kind === 'skip'">Эти строки не попадут в Excel (консолидация, оплата в рублях или убраны вручную).</p>
+
+                <template x-for="(it, idx) in visible(sec.kind)" :key="it.id">
+                    <div class="relative border-b border-line/70 px-3 py-3 last:border-b-0 sm:px-5" :class="sec.kind === 'skip' && 'opacity-75'">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                            <span class="w-5 shrink-0 text-xs font-black text-ink-3 tabular" x-text="position(it)"></span>
+                            <template x-if="it.username">
+                                <a :href="`https://t.me/${it.username}`" target="_blank" rel="noopener" class="font-black text-primary hover:underline" x-text="'@' + it.username"></a>
+                            </template>
+                            <template x-if="!it.username">
+                                <input class="cell !min-h-[32px] w-36 !py-1 text-sm" x-model="it.username" placeholder="@ник" autocapitalize="none" spellcheck="false"
+                                       @change="it.username = it.username.trim().replace(/^@/, '')">
+                            </template>
+                            <span class="text-xs font-bold text-ink-3" x-show="it.others.length" x-text="'+ ' + it.others.map(n => '@' + n).join(', ')"></span>
+                            <span class="badge" :class="it.paid ? 'badge-success' : 'badge-neutral'" x-show="it.amount || it.paid"
+                                  x-text="[it.amount ? money(it.amount, it.currency) : '', it.paid ? '✓ оплачено' : ''].filter(Boolean).join(' · ')"></span>
+                            <span class="badge badge-danger" x-show="sec.kind !== 'skip' && !hasAddress(it)">нет адреса</span>
+                            <button class="badge badge-warn" x-show="it.check" @click="it.check = false; changed()" title="Тип проверен — убрать пометку">проверь тип <i class="fa-solid fa-check"></i></button>
+                            <span class="text-xs font-bold text-ink-3" x-show="it.addr_from && it.addr_from.toLowerCase() !== (it.username || '').toLowerCase()" x-text="'адрес @' + it.addr_from"></span>
+                            <span class="min-w-0 text-sm italic text-ink-2" x-show="it.note" x-text="it.note"></span>
+
+                            <div class="ml-auto flex items-center gap-1">
+                                <div class="seg" role="group" aria-label="Тип отправления">
+                                    <button :class="it.kind === 'parcel' && 'active'" @click="setKind(it, 'parcel')" title="Посылка"><i class="fa-solid fa-box"></i><span class="hidden sm:inline">Посылка</span></button>
+                                    <button :class="it.kind === 'letter' && 'active'" @click="setKind(it, 'letter')" title="Письмо"><i class="fa-solid fa-envelope"></i><span class="hidden sm:inline">Письмо</span></button>
+                                    <button class="is-skip" :class="it.kind === 'skip' && 'active'" @click="setKind(it, 'skip')" title="Не отправлять"><i class="fa-solid fa-ban"></i></button>
+                                </div>
+                                <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
+                                    <button class="btn-ghost btn-icon btn-sm" @click="open = !open" aria-label="Ещё" :aria-expanded="open"><i class="fa-solid fa-ellipsis-vertical"></i></button>
+                                    <div x-show="open" x-cloak x-transition.opacity @click.outside="open = false"
+                                         class="absolute right-0 top-10 z-30 w-64 max-w-[80vw] overflow-hidden rounded-2xl bg-surface py-1.5 text-sm font-bold"
+                                         style="border: 2.5px solid rgb(var(--edge)); box-shadow: 4px 4px 0 rgb(var(--hard) / var(--hard-a));">
+                                        <button class="flex w-full items-center gap-2 px-3.5 py-2 text-left hover:bg-surface-2 disabled:opacity-40" :disabled="!canMove(it, -1)" @click="move(it, -1); open = false"><i class="fa-solid fa-arrow-up w-4 text-ink-3"></i>Выше</button>
+                                        <button class="flex w-full items-center gap-2 px-3.5 py-2 text-left hover:bg-surface-2 disabled:opacity-40" :disabled="!canMove(it, 1)" @click="move(it, 1); open = false"><i class="fa-solid fa-arrow-down w-4 text-ink-3"></i>Ниже</button>
+                                        <template x-for="n in nicks(it)" :key="n">
+                                            <button class="flex w-full items-center gap-2 px-3.5 py-2 text-left hover:bg-surface-2" @click="useAddressOf(it, n); open = false">
+                                                <i class="fa-solid fa-location-dot w-4 text-ink-3"></i><span class="min-w-0 truncate" x-text="'Адрес @' + n"></span>
+                                            </button>
+                                        </template>
+                                        <button class="flex w-full items-center gap-2 px-3.5 py-2 text-left hover:bg-surface-2" @click="clearAddress(it); open = false"><i class="fa-solid fa-eraser w-4 text-ink-3"></i>Очистить адрес</button>
+                                        <button class="flex w-full items-center gap-2 px-3.5 py-2 text-left text-danger hover:bg-danger-soft" @click="removeItem(it); open = false"><i class="fa-regular fa-trash-can w-4"></i>Удалить строку</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-2 grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-2 md:grid-cols-[minmax(0,1.25fr)_minmax(0,.85fr)_minmax(0,2.2fr)_minmax(0,.7fr)]" x-show="sec.kind !== 'skip'">
+                            <input class="cell order-1 col-span-2 md:col-span-1" x-model="it.full_name" placeholder="ФИО" aria-label="ФИО" :class="!hasAddress(it) && !it.full_name && 'is-missing'">
+                            <input class="cell order-2 tabular" x-model="it.phone" placeholder="Телефон" aria-label="Телефон" inputmode="tel" :class="!it.phone && 'is-missing'">
+                            <input class="cell order-3 tabular md:order-4" x-model="it.postcode" placeholder="Индекс" aria-label="Индекс" inputmode="numeric" :class="!it.postcode && 'is-missing'">
+                            <input class="cell order-4 col-span-2 md:order-3 md:col-span-1" x-model="it.address" placeholder="г. Город, улица, дом, кв" aria-label="Адрес" :class="!it.address && 'is-missing'">
+                        </div>
+                    </div>
+                </template>
+
+                <div class="px-4 py-6 text-center text-sm font-bold text-ink-3 sm:px-5" x-show="!visible(sec.kind).length"
+                     x-text="filter === 'all' ? 'Пусто — добавьте клиента или перенесите строку' : 'Здесь таких нет'"></div>
+            </section>
+        </template>
+    </div>
+    </template>
+
+    {# ---------- добавить клиента ---------- #}
+    <div class="modal-backdrop" x-show="add.open" x-cloak x-transition.opacity @click.self="add.open = false" @keydown.escape.window="add.open && (add.open = false)">
+        <div class="modal" x-show="add.open" x-transition>
+            <div class="modal-header">
+                <div><h3 class="modal-title">Добавить в реестр</h3><p class="mt-1 text-sm text-ink-2">Найдите клиента — адрес подставится из базы.</p></div>
+                <button type="button" class="btn-icon btn-ghost" @click="add.open = false" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body space-y-3">
+                <div class="seg" role="group" aria-label="Куда добавить">
+                    <button :class="add.kind === 'parcel' && 'active'" @click="add.kind = 'parcel'"><i class="fa-solid fa-box"></i>Посылки</button>
+                    <button :class="add.kind === 'letter' && 'active'" @click="add.kind = 'letter'"><i class="fa-solid fa-envelope"></i>Письма</button>
+                </div>
+                <div class="input-icon">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="search" class="input" x-ref="addSearch" x-model="add.q" @input.stop="searchAddresses()" placeholder="@ник, имя или телефон"
+                           autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="search">
+                </div>
+                <div class="max-h-[44vh] space-y-1.5 overflow-y-auto">
+                    <template x-for="a in add.results" :key="a.username + a.phone">
+                        <button class="flex w-full items-start gap-3 rounded-2xl bg-surface-2 p-3 text-left transition hover:bg-surface-3" @click="addFrom(a)">
+                            <span class="avatar h-9 w-9 shrink-0 text-xs" x-text="initials(a.full_name || a.username)"></span>
+                            <span class="min-w-0 flex-1">
+                                <span class="flex flex-wrap items-center gap-x-2">
+                                    <span class="font-extrabold" x-text="a.full_name || 'Без имени'"></span>
+                                    <span class="text-sm font-bold text-primary" x-show="a.username" x-text="'@' + a.username"></span>
+                                    <span class="badge badge-neutral" x-show="inRegistry(a.username)">уже в реестре</span>
+                                </span>
+                                <span class="mt-0.5 block truncate text-sm text-ink-2" x-text="a.address"></span>
+                            </span>
+                        </button>
+                    </template>
+                    <p class="px-1 py-2 text-sm font-bold text-ink-3" x-show="add.q.trim().length >= 2 && !add.loading && !add.results.length">Не нашли такого адреса в базе</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" @click="add.open = false">Готово</button>
+                <button type="button" class="btn-primary" @click="addBlank()"><i class="fa-solid fa-plus"></i>Пустая строка</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function registryPage(id) {
+    const SECTIONS = [
+        { kind: "parcel", title: "Посылки", icon: "fa-box" },
+        { kind: "letter", title: "Письма", icon: "fa-envelope" },
+        { kind: "skip", title: "Не в реестре", icon: "fa-ban" },
+    ];
+    const uid = () => Math.random().toString(16).slice(2, 12);
+    return {
+        id, reg: null, base: null, sections: SECTIONS, filter: "all", showSource: false,
+        saveState: "saved", saveError: "", version: 0, savedVersion: 0, saving: null,
+        exporting: false, filling: false,
+        add: { open: false, kind: "parcel", q: "", results: [], loading: false },
+
+        async init() {
+            try {
+                const d = await api(`/admin/api/registries/${id}`);
+                this.reg = d.registry;
+                this.base = d.registry.updated_at;
+                document.title = this.reg.title + " · SEABLUU";
+            } catch (e) { toastError(e); }
+            this.debouncedSave = debounce(() => this.save(), 900);
+            this.debouncedSearch = debounce(() => this.runSearch(), 250);
+            window.addEventListener("beforeunload", (ev) => {
+                if (this.version !== this.savedVersion) { ev.preventDefault(); ev.returnValue = ""; }
+            });
+        },
+
+        // ---------- подсчёты и фильтры ----------
+        hasAddress(it) { return !!((it.address || "").trim() || (it.phone || "").trim()); },
+        get counts() {
+            const c = { parcel: 0, letter: 0, skip: 0, no_address: 0, check: 0 };
+            for (const it of (this.reg ? this.reg.items : [])) {
+                c[it.kind] += 1;
+                if (it.kind !== "skip") {
+                    if (!this.hasAddress(it)) c.no_address += 1;
+                    if (it.check) c.check += 1;
+                }
+            }
+            return c;
+        },
+        get filterLabel() {
+            return { parcel: "Только посылки", letter: "Только письма", no_address: "Только строки без адреса", check: "Только «проверь тип»" }[this.filter] || "";
+        },
+        visible(kind) {
+            const f = this.filter;
+            return this.reg.items.filter((it) => it.kind === kind && (
+                f === "all" || f === kind ||
+                (f === "no_address" && kind !== "skip" && !this.hasAddress(it)) ||
+                (f === "check" && kind !== "skip" && it.check)));
+        },
+        position(it) { return this.reg.items.filter((x) => x.kind === it.kind).indexOf(it) + 1; },
+        nicks(it) { return [it.username, ...(it.others || [])].filter(Boolean); },
+        inRegistry(username) {
+            const u = (username || "").toLowerCase();
+            return !!u && this.reg.items.some((it) => this.nicks(it).some((n) => n.toLowerCase() === u));
+        },
+        money(v, cur) { return Number(v).toLocaleString("ru-RU") + (cur === "RUB" ? " ₽" : " тг"); },
+
+        // ---------- правки ----------
+        setKind(it, kind) { it.kind = kind; it.check = false; this.changed(); },
+        canMove(it, dir) {
+            const same = this.reg.items.filter((x) => x.kind === it.kind);
+            const i = same.indexOf(it) + dir;
+            return i >= 0 && i < same.length;
+        },
+        move(it, dir) {
+            const same = this.reg.items.filter((x) => x.kind === it.kind);
+            const other = same[same.indexOf(it) + dir];
+            if (!other) return;
+            const items = this.reg.items, a = items.indexOf(it), b = items.indexOf(other);
+            [items[a], items[b]] = [items[b], items[a]];
+            this.changed();
+        },
+        async removeItem(it) {
+            const label = it.username ? "@" + it.username : (it.full_name || "строку");
+            if (!await confirmAction({ title: "Удалить строку?", message: `${label} пропадёт из реестра.`, confirmText: "Удалить", danger: true })) return;
+            this.reg.items.splice(this.reg.items.indexOf(it), 1);
+            this.changed();
+        },
+        clearAddress(it) {
+            Object.assign(it, { full_name: "", phone: "", address: "", postcode: "", addr_from: "" });
+            this.changed();
+        },
+        async useAddressOf(it, nick) {
+            try {
+                const d = await api("/admin/api/registries/lookup?q=" + encodeURIComponent(nick));
+                const a = d.addresses.find((x) => (x.username || "").toLowerCase() === nick.toLowerCase());
+                if (!a) { toast(`У @${nick} нет адреса в базе`, "error"); return; }
+                Object.assign(it, { full_name: a.full_name, phone: a.phone, address: a.address, postcode: a.postcode, addr_from: a.username });
+                this.changed();
+                toast(`Адрес @${nick} подставлен`);
+            } catch (e) { toastError(e); }
+        },
+
+        // ---------- добавление ----------
+        openAdd(kind) {
+            Object.assign(this.add, { open: true, kind, q: "", results: [] });
+            setTimeout(() => this.$refs.addSearch && this.$refs.addSearch.focus(), 80); // после анимации x-show
+        },
+        searchAddresses() { this.add.loading = true; this.debouncedSearch(); },
+        async runSearch() {
+            const q = this.add.q.trim();
+            if (q.replace(/^@/, "").length < 2) { this.add.results = []; this.add.loading = false; return; }
+            try {
+                const d = await api("/admin/api/registries/lookup?q=" + encodeURIComponent(q));
+                if (q === this.add.q.trim()) this.add.results = d.addresses;
+            } catch (e) { toastError(e); }
+            finally { this.add.loading = false; }
+        },
+        newItem(fields) {
+            return Object.assign({ id: uid(), kind: this.add.kind, username: "", others: [], full_name: "", phone: "", address: "", postcode: "",
+                amount: null, currency: "KZT", paid: false, note: "", line: "", addr_from: "", check: false }, fields);
+        },
+        addFrom(a) {
+            this.reg.items.push(this.newItem({ username: a.username || "", full_name: a.full_name, phone: a.phone, address: a.address,
+                postcode: a.postcode, addr_from: a.username || "" }));
+            this.filter = "all";
+            this.changed();
+            toast(`${a.username ? "@" + a.username : a.full_name} — в ${this.add.kind === "letter" ? "письмах" : "посылках"}`);
+            this.add.q = ""; this.add.results = [];
+            this.$refs.addSearch && this.$refs.addSearch.focus();
+        },
+        addBlank() {
+            const q = this.add.q.trim();
+            const nick = /^@?[A-Za-z0-9_]{4,32}$/.test(q) ? q.replace(/^@/, "") : "";
+            this.reg.items.push(this.newItem({ username: nick, full_name: nick ? "" : q }));
+            this.filter = "all";
+            this.add.open = false;
+            this.changed();
+        },
+
+        // ---------- сохранение ----------
+        changed() {
+            if (!this.reg) return;
+            this.version += 1;
+            if (this.saveState !== "conflict") this.saveState = "dirty";
+            this.debouncedSave();
+        },
+        get saveText() {
+            return { saved: "Сохранено", dirty: "Есть изменения…", saving: "Сохраняем…", error: "Не сохранено", conflict: "Не сохранено" }[this.saveState];
+        },
+        get saveIcon() {
+            return { saved: "fa-circle-check", dirty: "fa-pen", saving: "fa-spinner fa-spin", error: "fa-triangle-exclamation", conflict: "fa-triangle-exclamation" }[this.saveState];
+        },
+        get saveTone() {
+            return { saved: "text-mint-ink", dirty: "text-ink-3", saving: "text-ink-3", error: "text-danger", conflict: "text-danger" }[this.saveState];
+        },
+        async save() {
+            if (!this.reg || this.saveState === "conflict") return;
+            if (this.saving) { await this.saving; if (this.version === this.savedVersion) return; }
+            const v = this.version;
+            this.saveState = "saving";
+            const body = { title: this.reg.title, items: this.reg.items, base: this.base };
+            this.saving = api(`/admin/api/registries/${id}`, { method: "PUT", body })
+                .then((d) => {
+                    this.base = d.updated_at;
+                    this.savedVersion = v;
+                    this.saveState = this.version === v ? "saved" : "dirty";
+                    document.title = this.reg.title + " · SEABLUU";
+                    if (this.version !== v) this.debouncedSave();
+                })
+                .catch((e) => {
+                    this.saveState = e.status === 409 ? "conflict" : "error";
+                    this.saveError = e.status === 409 ? e.message : "Не получилось сохранить: " + e.message;
+                })
+                .finally(() => { this.saving = null; });
+            await this.saving;
+        },
+        async flush() {
+            if (this.version !== this.savedVersion || this.saving) await this.save();
+            return this.version === this.savedVersion && this.saveState === "saved";
+        },
+
+        // ---------- действия ----------
+        async exportXlsx() {
+            this.exporting = true;
+            try {
+                if (!await this.flush()) { toast("Сначала сохраните изменения", "error"); return; }
+                await download(`/admin/api/registries/${id}/xlsx`, `${this.reg.title}.xlsx`);
+            } catch (e) { toastError(e); }
+            finally { this.exporting = false; }
+        },
+        async fillMissing() {
+            this.filling = true;
+            try {
+                if (!await this.flush()) { toast("Сначала сохраните изменения", "error"); return; }
+                const d = await api(`/admin/api/registries/${id}/fill`, { method: "POST" });
+                if (d.found) {
+                    this.reg.items = d.registry.items;
+                    this.base = d.registry.updated_at;
+                    toast(`Нашли ${d.found} ${plural(d.found, "адрес", "адреса", "адресов")}`);
+                } else {
+                    toast("Новых адресов в базе нет — клиенты ещё не заполнили их в боте", "error");
+                }
+            } catch (e) { toastError(e); }
+            finally { this.filling = false; }
+        },
+        async remove() {
+            if (!await confirmAction({ title: "Удалить реестр?", message: `«${this.reg.title}» удалится насовсем. Адреса клиентов в базе останутся.`, confirmText: "Удалить", danger: true })) return;
+            try {
+                await api(`/admin/api/registries/${id}`, { method: "DELETE" });
+                this.savedVersion = this.version;
+                location.href = "/admin/addresses/registries";
+            } catch (e) { toastError(e); }
+        },
+    };
+}
+</script>
+{% endblock %}
