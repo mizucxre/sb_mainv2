@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_tg_access.html" import tg_access_card %}
 {% block page_title %}Профиль{% endblock %}
 {% block content %}
 <div x-data="profilePage()" class="mx-auto max-w-3xl space-y-4">
@@ -123,6 +124,9 @@
             </div>
         </div>
     </form>
+
+    {# ---------- Вход через Telegram ---------- #}
+    {{ tg_access_card("/admin/api/admin/profile/telegram") }}
 
     {# ---------- Мои права ---------- #}
     <section class="card">

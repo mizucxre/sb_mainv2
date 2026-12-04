@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from app.models import AdminUserCreate, AdminUserUpdate
 from app.services.admin_chat_service import AdminChatService
 from app.services.admin_service import AdminService
+from app.services import tg_auth
 from app.services.role_service import RoleService
 
 from .core import SUPER_ADMIN_ROLE, get_current_admin, require, to_jsonable
@@ -249,6 +250,69 @@ async def change_password(request: Request, admin: dict = Depends(get_current_ad
     if not await AdminService.change_password(admin["user_id"], current, new):
         raise HTTPException(400, "Неверный текущий пароль")
     return {"success": True, "message": "Пароль изменён"}
+
+
+# --- Вход через Telegram (мини-апп) ------------------------------------------------
+
+def _link_payload(link: dict) -> dict:
+    from app.services.box_notify import bot_username
+    return {"success": True, "url": f"https://t.me/{bot_username()}?start=link_{link['code']}",
+            "minutes": link["minutes"]}
+
+
+async def _editable_target(user_id: int, admin: dict):
+    target = await AdminService.get_user_by_id(user_id)
+    if not target:
+        raise HTTPException(404, "Пользователь не найден")
+    if not admin["is_super"] and await _role_is_super(target.role_id):
+        raise HTTPException(403, "Настраивать супер-администратора может только супер-администратор")
+    return target
+
+
+@router.get("/admin/profile/telegram")
+async def my_telegram(admin: dict = Depends(get_current_admin)):
+    return await tg_auth.telegram_status(admin["user_id"])
+
+
+@router.post("/admin/profile/telegram/link")
+async def my_telegram_link(admin: dict = Depends(get_current_admin)):
+    return _link_payload(await tg_auth.create_link(admin["user_id"], admin["username"]))
+
+
+@router.delete("/admin/profile/telegram")
+async def my_telegram_unlink(admin: dict = Depends(get_current_admin)):
+    await tg_auth.unlink(admin["user_id"])
+    return {"success": True, "message": "Telegram отвязан"}
+
+
+@router.get("/admin/users/{user_id}/telegram")
+async def user_telegram(user_id: int, admin: dict = Depends(require("admin_users.view"))):
+    return await tg_auth.telegram_status(user_id)
+
+
+@router.post("/admin/users/{user_id}/telegram/link")
+async def user_telegram_link(user_id: int, admin: dict = Depends(require("admin_users.edit"))):
+    await _editable_target(user_id, admin)
+    return _link_payload(await tg_auth.create_link(user_id, admin["username"]))
+
+
+@router.put("/admin/users/{user_id}/telegram")
+async def user_telegram_access(user_id: int, request: Request, admin: dict = Depends(require("admin_users.edit"))):
+    await _editable_target(user_id, admin)
+    data = await _json(request)
+    if not isinstance(data.get("tg_access"), bool):
+        raise HTTPException(400, "Укажите tg_access: true/false")
+    await tg_auth.set_access(user_id, data["tg_access"])
+    logger.info(f"Telegram access for admin {user_id} set to {data['tg_access']} by {admin['username']}")
+    return {"success": True, **(await tg_auth.telegram_status(user_id))}
+
+
+@router.delete("/admin/users/{user_id}/telegram")
+async def user_telegram_unlink(user_id: int, admin: dict = Depends(require("admin_users.edit"))):
+    await _editable_target(user_id, admin)
+    await tg_auth.unlink(user_id)
+    logger.info(f"Telegram unlinked from admin {user_id} by {admin['username']}")
+    return {"success": True, "message": "Telegram отвязан"}
 
 
 # --- Чат команды -------------------------------------------------------------------

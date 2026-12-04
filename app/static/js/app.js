@@ -167,6 +167,43 @@
   };
   window.statusBadge = (status) => "badge badge-" + statusInfo(status).tone;
 
+  // ---------- Карточка «Вход через Telegram» (templates/_tg_access.html) ----------
+  window.tgAccessCard = (base) => ({
+    st: { linked: false, telegram_username: null, tg_access: true },
+    loaded: false, busy: false, link: null,
+    async load() {
+      try {
+        this.st = await api(base);
+        this.loaded = true;
+        if (this.st.linked) this.link = null;
+      } catch (e) { toastError(e); }
+    },
+    async makeLink() {
+      this.busy = true;
+      try { this.link = await api(base + "/link", { method: "POST" }); } catch (e) { toastError(e); }
+      this.busy = false;
+    },
+    async copy() {
+      try { await navigator.clipboard.writeText(this.link.url); toast("Ссылка скопирована"); }
+      catch (e) { toast("Не получилось скопировать — выделите ссылку вручную", "error"); }
+    },
+    async unlink() {
+      const ok = await confirmAction({ title: "Отвязать Telegram?", message: "Вход в админку из бота перестанет работать, пока Telegram не привяжут снова.", confirmText: "Отвязать", danger: true });
+      if (!ok) return;
+      this.busy = true;
+      try { await api(base, { method: "DELETE" }); toast("Telegram отвязан"); await this.load(); } catch (e) { toastError(e); }
+      this.busy = false;
+    },
+    async toggle() {
+      this.busy = true;
+      try {
+        this.st = await api(base, { method: "PUT", body: { tg_access: !this.st.tg_access } });
+        toast(this.st.tg_access ? "Вход через Telegram включён" : "Вход через Telegram выключен");
+      } catch (e) { toastError(e); }
+      this.busy = false;
+    },
+  });
+
   // Страна → флаг
   window.countryFlag = (c) => ({ KR: "🇰🇷", CN: "🇨🇳", JP: "🇯🇵", KZ: "🇰🇿", US: "🇺🇸", RU: "🇷🇺" }[(c || "").toUpperCase()] || "🌐");
   window.countryName = (c) => ({ KR: "Корея", CN: "Китай", JP: "Япония", KZ: "Казахстан", US: "США", RU: "Россия" }[(c || "").toUpperCase()] || c || "—");

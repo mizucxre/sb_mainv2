@@ -268,6 +268,22 @@ class Database:
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_media_ref ON media(ref)')
             await conn.execute('ALTER TABLE box_items ADD COLUMN IF NOT EXISTS proof_media_id INTEGER')
 
+            # ---- Мини-апп: вход админов через Telegram (новые колонки и таблица) ----
+            await conn.execute('ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS telegram_id BIGINT')
+            await conn.execute('ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS telegram_username VARCHAR(100)')
+            await conn.execute('ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS tg_access BOOLEAN NOT NULL DEFAULT TRUE')
+            await conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_users_tg ON admin_users(telegram_id) WHERE telegram_id IS NOT NULL')
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS admin_tg_links (
+                    code VARCHAR(40) PRIMARY KEY,
+                    admin_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+                    created_by VARCHAR(100),
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    expires_at TIMESTAMPTZ NOT NULL,
+                    used_at TIMESTAMPTZ
+                )
+            ''')
+
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_box ON box_items(box_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_username ON box_items(lower(username))')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_events_box ON box_events(box_id, created_at)')

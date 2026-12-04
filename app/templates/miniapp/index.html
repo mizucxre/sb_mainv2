@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SEABLUU</title>
+  <meta name="theme-color" content="#eaf8ff">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="/static/img/favicon.png">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Pangolin&display=swap&subset=cyrillic" rel="stylesheet">
+  <link rel="stylesheet" href="/static/site/landing.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/miniapp/app.css?v={{ asset_version }}">
+  <script>window.SB_APP = { statuses: {{ statuses | tojson }}, bot: {{ bot_username | tojson }} };</script>
+  <script defer src="/static/miniapp/app.js?v={{ asset_version }}"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.5/dist/cdn.min.js"></script>
+</head>
+<body class="app" x-data="miniApp()" x-init="init()">
+  <div class="app-sea" aria-hidden="true">
+    <div class="bubbles">
+      {% for x, s, t, d in [(8, 10, 11, 0), (22, 6, 9, 3), (41, 14, 13, 6), (63, 8, 10, 1), (79, 12, 12, 4), (91, 7, 9, 7)] %}
+      <i style="--x: {{ x }}%; --s: {{ s }}px; --t: {{ t }}s; --d: -{{ d }}s"></i>
+      {% endfor %}
+    </div>
+  </div>
+
+  <main class="app-wrap">
+    {# ---------- медузка с репликой ---------- #}
+    <header class="app-hero">
+      <div class="mascot" :class="boop && 'boop'" :data-scene="scene" @click="poke()" role="img" aria-label="Медузка SEABLUU">
+        <div class="mascot-inner">{% include "site/_mascot.html" %}</div>
+      </div>
+      <p class="bubble" x-text="say" aria-live="polite"></p>
+    </header>
+
+    {# ---------- не в Telegram ---------- #}
+    <template x-if="state === 'outside'">
+      <section class="sticker">
+        <span class="kicker">упс</span>
+        <h2 class="app-title">Открой меня в Telegram</h2>
+        <p class="muted">Приложение работает внутри бота SEABLUU — там я узнаю, какие разборы твои.</p>
+        <a class="btn btn-ocean wide" :href="'https://t.me/' + bot" target="_blank" rel="noopener">открыть бота</a>
+      </section>
+    </template>
+
+    <template x-if="state === 'error'">
+      <section class="sticker">
+        <span class="kicker">что-то сломалось</span>
+        <p class="muted" x-text="error"></p>
+        <button class="btn btn-ocean wide" @click="load()">попробовать ещё раз</button>
+      </section>
+    </template>
+
+    <template x-if="state === 'loading'">
+      <div class="list">
+        <div class="sticker skeleton"></div>
+        <div class="sticker skeleton"></div>
+      </div>
+    </template>
+
+    <template x-if="state === 'ready'">
+      <div>
+        {# ===================== РАЗБОРЫ ===================== #}
+        <section x-show="tab === 'orders'">
+          <template x-if="!me.user.username">
+            <div class="note-card">
+              <b>Нет @username в Telegram</b>
+              Разборы ищутся по нику. Добавь username в настройках Telegram и открой приложение заново — а пока можно найти разбор по номеру.
+            </div>
+          </template>
+
+          <form class="search" @submit.prevent="findOrder()">
+            <input type="search" x-model="q" placeholder="номер: KR-2563" enterkeyhint="search"
+                   autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Номер разбора">
+            <button class="btn btn-ocean" type="submit" :disabled="finding" aria-label="Найти">🔍</button>
+          </form>
+          <p class="field-error" x-show="findError" x-text="findError"></p>
+
+          <template x-if="found">
+            <div class="list found">
+              <article class="sticker order">
+                <span class="tape"></span>
+                <div x-html="orderCard(found)"></div>
+                <div class="order-foot">
+                  <small>найден по номеру</small>
+                  <button class="bell" :class="found.subscribed && 'on'" @click="toggleSub(found)" x-text="found.subscribed ? '🔔 слежу' : '🔕 следить'"></button>
+                </div>
+              </article>
+            </div>
+          </template>
+
+          <div class="section-head">
+            <span class="kicker">мои разборы</span>
+            <span class="count" x-show="activeOrders.length" x-text="activeOrders.length"></span>
+          </div>
+
+          <template x-if="!me.orders.length">
+            <div class="sticker empty">
+              <p class="hand big">пока не нашла твоих разборов…</p>
+              <p class="muted">Они появятся тут, как только админ добавит тебя в разбор. А уведомления о статусе включаются колокольчиком 🔔</p>
+            </div>
+          </template>
+
+          <div class="list">
+            <template x-for="o in activeOrders" :key="o.order_id">
+              <article class="sticker order">
+                <div x-html="orderCard(o)"></div>
+                <div class="order-foot">
+                  <small x-text="o.mine ? ('обновлён ' + ago(o.updated_at)) : 'слежу по номеру'"></small>
+                  <button class="bell" :class="o.subscribed && 'on'" @click="toggleSub(o)" x-text="o.subscribed ? '🔔 слежу' : '🔕 следить'"></button>
+                </div>
+              </article>
+            </template>
+          </div>
+
+          <template x-if="doneOrders.length">
+            <div>
+              <button class="link-btn" @click="showDone = !showDone"
+                      x-text="(showDone ? 'скрыть' : 'показать') + ' полученные (' + doneOrders.length + ')'"></button>
+              <div class="list" x-show="showDone">
+                <template x-for="o in doneOrders" :key="o.order_id">
+                  <article class="sticker order done"><div x-html="orderCard(o)"></div></article>
+                </template>
+              </div>
+            </div>
+          </template>
+        </section>
+
+        {# ===================== КОРОБКИ ===================== #}
+        <section x-show="tab === 'boxes' && !box">
+          <div class="section-head"><span class="kicker">коробки — доставка в Казахстан</span></div>
+          <template x-if="!me.boxes.length">
+            <div class="sticker empty">
+              <p class="hand big">коробок пока нет 📦</p>
+              <p class="muted">Когда разборы поедут общей коробкой, здесь появится твоя часть доставки — оплатишь и пришлёшь чек прямо отсюда.</p>
+            </div>
+          </template>
+          <div class="list">
+            <template x-for="b in me.boxes" :key="b.id">
+              <button class="sticker box-card" @click="openBox(b.id)">
+                <div class="box-top">
+                  <b x-text="b.title"></b>
+                  <span class="chip" :class="b.unpaid ? 'wait' : (b.claimed ? 'check' : 'ok')"
+                        x-text="b.unpaid ? 'ждёт оплаты' : (b.claimed ? 'чек на проверке' : 'оплачено ✓')"></span>
+                </div>
+                <div class="box-sum" x-show="b.unpaid" x-text="money(b.due)"></div>
+                <small x-show="b.deadline_text" x-text="'оплатить до ' + b.deadline_text"></small>
+              </button>
+            </template>
+          </div>
+        </section>
+
+        {# ----- одна коробка ----- #}
+        <template x-if="tab === 'boxes' && box">
+          <section>
+            <div class="section-head"><span class="kicker">коробка</span></div>
+            <article class="sticker">
+              <span class="tape"></span>
+              <h2 class="app-title" x-text="box.title"></h2>
+              <p class="muted" x-show="box.deadline_text"
+                 x-text="'оплатить до ' + box.deadline_text + (box.days_left != null ? (box.days_left >= 0 ? ' · осталось ' + box.days_left + ' ' + plural(box.days_left, 'день', 'дня', 'дней') : ' · срок прошёл') : '')"></p>
+              <ul class="items">
+                <template x-for="it in box.items" :key="it.id">
+                  <li>
+                    <div><b class="mono" x-text="it.order_label || 'без номера'"></b> · <span x-text="it.positions"></span>
+                      <template x-if="it.reject_reason && it.status === 'unpaid'"><div class="reject" x-text="'чек отклонён: ' + it.reject_reason"></div></template>
+                    </div>
+                    <div class="it-right">
+                      <b x-text="money({[it.currency]: it.amount})"></b>
+                      <span class="mini" x-text="{unpaid: 'к оплате', claimed: 'проверяем', paid: 'оплачено ✓'}[it.status]"></span>
+                    </div>
+                  </li>
+                </template>
+              </ul>
+              <div class="total" x-show="box.can_pay"><span>к оплате</span><b x-text="money(box.due)"></b></div>
+            </article>
+
+            <template x-if="box.can_pay">
+              <article class="sticker pay">
+                <span class="kicker">как оплатить</span>
+                <pre class="details" x-text="box.payment_details || 'Реквизиты уточни у админа'"></pre>
+                <button class="link-btn" x-show="box.payment_details" @click="copy(box.payment_details)">скопировать реквизиты</button>
+
+                <template x-if="box.upload_ready">
+                  <div class="upload">
+                    <p class="hand mid">потом прикрепи чек — скрин или PDF из банка</p>
+                    <label class="btn btn-pink wide" x-show="!file">
+                      📎 выбрать чек
+                      <input type="file" accept="image/*,application/pdf" @change="pickFile($event)">
+                    </label>
+                    <template x-if="file">
+                      <div class="preview">
+                        <template x-if="filePreview"><img :src="filePreview" alt="Чек"></template>
+                        <template x-if="!filePreview"><p class="file-name" x-text="'📄 ' + file.name"></p></template>
+                        <div class="row">
+                          <button class="btn btn-sm" @click="clearFile()" :disabled="uploading">другой</button>
+                          <button class="btn btn-ocean btn-sm grow" @click="sendProof()" :disabled="uploading"
+                                  x-text="uploading ? 'отправляю…' : 'отправить чек админу'"></button>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+                <template x-if="!box.upload_ready">
+                  <div class="upload">
+                    <p class="muted">Чек пока принимаю в чате с ботом — нажми кнопку и пришли скрин или PDF.</p>
+                    <button class="btn btn-pink wide" @click="openLink(box.bot_link)">отправить чек в боте</button>
+                  </div>
+                </template>
+              </article>
+            </template>
+
+            <template x-if="!box.can_pay">
+              <div class="note-card ok" x-text="box.items.some(i => i.status === 'claimed') ? '🕐 Чек у админа на проверке — напишу в бот, как только подтвердит.' : '✅ Всё оплачено — спасибо!'"></div>
+            </template>
+
+            <button class="link-btn" @click="openLink(box.public_url)">общая таблица коробки ↗</button>
+          </section>
+        </template>
+
+        {# ===================== АДРЕС ===================== #}
+        <section x-show="tab === 'address'">
+          <div class="section-head"><span class="kicker">куда везти посылку</span></div>
+          <template x-if="me.address && !editAddr">
+            <article class="sticker addr">
+              <span class="tape"></span>
+              <b x-text="me.address.full_name"></b>
+              <p x-text="fmtPhone(me.address.phone)"></p>
+              <p x-text="me.address.city + ', ' + me.address.address"></p>
+              <p x-text="'индекс ' + me.address.postcode"></p>
+              <div class="row">
+                <button class="btn btn-sm grow" @click="startEdit()">изменить</button>
+                <button class="btn btn-sm btn-pink" @click="deleteAddr()">удалить</button>
+              </div>
+            </article>
+          </template>
+          <template x-if="!me.address || editAddr">
+            <form class="sticker form" @submit.prevent="saveAddr()" novalidate>
+              <div class="field"><label for="f-name">ФИО получателя</label>
+                <input id="f-name" x-model="addr.full_name" autocomplete="name" placeholder="Иванова Анна Сергеевна"></div>
+              <div class="field"><label for="f-phone">телефон</label>
+                <input id="f-phone" x-model="addr.phone" inputmode="tel" autocomplete="tel" placeholder="8 700 123 45 67"></div>
+              <div class="field"><label for="f-city">город</label>
+                <input id="f-city" x-model="addr.city" autocomplete="address-level2" placeholder="Астана"></div>
+              <div class="field"><label for="f-addr">адрес</label>
+                <input id="f-addr" x-model="addr.address" autocomplete="street-address" placeholder="ул. Кабанбай батыра 10, кв 5"></div>
+              <div class="field"><label for="f-post">индекс</label>
+                <input id="f-post" x-model="addr.postcode" inputmode="numeric" autocomplete="postal-code" placeholder="010000"></div>
+              <p class="field-error" x-show="addrError" x-text="addrError"></p>
+              <div class="row">
+                <button type="button" class="btn btn-sm" x-show="me.address" @click="editAddr = false">отмена</button>
+                <button type="submit" class="btn btn-ocean grow" :disabled="saving" x-text="saving ? 'сохраняю…' : 'сохранить адрес'"></button>
+              </div>
+            </form>
+          </template>
+        </section>
+
+        {# ===================== АДМИНКА ===================== #}
+        <section x-show="tab === 'admin'">
+          <div class="section-head"><span class="kicker">для своих</span></div>
+          <article class="sticker">
+            <span class="tape"></span>
+            <h2 class="app-title">Админка SEABLUU</h2>
+            <p class="muted">Ты привязан как админ — вход без пароля, права те же, что у твоей роли на сайте.</p>
+            <button class="btn btn-ocean wide" @click="adminLogin()" :disabled="entering" x-text="entering ? 'открываю…' : 'открыть админку 🛠'"></button>
+          </article>
+        </section>
+      </div>
+    </template>
+  </main>
+
+  {# ---------- вкладки ---------- #}
+  <nav class="tabs" x-show="state === 'ready'" x-cloak aria-label="Разделы">
+    <button :class="tab === 'orders' && 'on'" @click="go('orders')"><span class="e">🦑</span>разборы</button>
+    <button :class="tab === 'boxes' && 'on'" @click="go('boxes')"><span class="e">📦</span>коробки
+      <i class="dot" x-show="unpaidBoxes" x-text="unpaidBoxes"></i></button>
+    <button :class="tab === 'address' && 'on'" @click="go('address')"><span class="e">🏠</span>адрес</button>
+    <template x-if="me && me.is_admin"><button :class="tab === 'admin' && 'on'" @click="go('admin')"><span class="e">🛠</span>админка</button></template>
+  </nav>
+
+  <div class="toast" :class="[toastOn && 'show', toastErr && 'err']" x-text="toastText" role="status"></div>
+  <div class="confetti" x-ref="confetti" aria-hidden="true"></div>
+</body>
+</html>

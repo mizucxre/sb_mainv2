@@ -46,7 +46,10 @@ async def _build_application() -> Application:
         logger.info(f"🌐 Webhook set to: {url}")
     else:
         logger.warning("⚠️ PUBLIC_URL is empty - using polling")
-    
+
+    from app.handlers.miniapp_handlers import setup_menu_button
+    await setup_menu_button(app_.bot)
+
     logger.info("✅ Application built successfully")
     return app_
     
@@ -150,6 +153,10 @@ async def telegram_admin(request: Request):
 # Публичный сайт: лендинг на "/", оферта на "/offer"
 from app.site import router as site_router
 app.include_router(site_router)
+
+# Мини-апп в Telegram: /app и /app/api/*
+from app.miniapp import router as miniapp_router
+app.include_router(miniapp_router)
 
 @app.api_route("/ping", methods=["GET", "HEAD"])
 async def ping():

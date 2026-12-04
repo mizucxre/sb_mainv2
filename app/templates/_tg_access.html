@@ -1,0 +1,56 @@
+{# Карточка «Вход через Telegram»: профиль (свой аккаунт) и карточка админа (manage — включить/выключить вход). #}
+{% macro tg_access_card(api_base, manage=False) %}
+<section class="card" x-data="tgAccessCard({{ api_base | tojson | forceescape }})" x-init="load()">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Вход через Telegram</h2>
+            <p class="text-xs text-ink-3">Админка в мини-аппе бота — без пароля, права те же, что у роли</p>
+        </div>
+        <span class="badge" :class="!loaded ? 'badge-neutral' : (st.linked ? (st.tg_access ? 'badge-success' : 'badge-warn') : 'badge-neutral')"
+              x-text="!loaded ? '…' : (st.linked ? (st.tg_access ? 'привязан' : 'вход выключен') : 'не привязан')"></span>
+    </div>
+    <div class="card-pad space-y-4">
+        <template x-if="st.linked">
+            <div class="flex flex-wrap items-center gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary"><i class="fa-brands fa-telegram text-xl"></i></span>
+                <div class="min-w-0 flex-1">
+                    <div class="font-extrabold" x-text="st.telegram_username ? '@' + st.telegram_username : 'Telegram привязан'"></div>
+                    <p class="text-sm text-ink-2" x-text="st.tg_access ? 'В боте: кнопка меню SEABLUU → «Админка»' : 'Вход через Telegram выключен'"></p>
+                </div>
+                <button type="button" class="btn-danger-soft btn-sm" @click="unlink()" :disabled="busy"><i class="fa-solid fa-link-slash"></i>Отвязать</button>
+            </div>
+        </template>
+        {% if manage %}
+        <template x-if="st.linked">
+            <div class="flex items-center justify-between gap-4 rounded-2xl border border-line p-3">
+                <div>
+                    <div class="font-extrabold">Разрешить вход через Telegram</div>
+                    <p class="text-sm text-ink-2" x-text="st.tg_access ? 'Админ открывает админку прямо из бота' : 'Из бота войти нельзя, сайт по паролю работает'"></p>
+                </div>
+                <button type="button" class="switch" role="switch" :aria-checked="String(st.tg_access)" aria-label="Вход через Telegram"
+                        @click="toggle()" :disabled="busy"></button>
+            </div>
+        </template>
+        {% endif %}
+        <template x-if="loaded && !st.linked">
+            <div class="space-y-3">
+                <p class="text-sm text-ink-2">{% if manage %}Создайте одноразовую ссылку и отправьте её этому админу: он откроет её в своём Telegram, и бот привяжет аккаунт.{% else %}Откройте ссылку в своём Telegram — бот привяжет аккаунт, и админка будет открываться прямо в боте.{% endif %}</p>
+                <template x-if="!link">
+                    <button type="button" class="btn-primary btn-sm" @click="makeLink()" :disabled="busy"><i class="fa-brands fa-telegram"></i>Получить ссылку</button>
+                </template>
+                <template x-if="link">
+                    <div class="space-y-2 rounded-2xl bg-surface-2 p-3">
+                        <div class="mono break-all text-sm" x-text="link.url"></div>
+                        <div class="flex flex-wrap gap-2">
+                            <a class="btn-primary btn-sm" :href="link.url" target="_blank" rel="noopener"><i class="fa-brands fa-telegram"></i>Открыть в Telegram</a>
+                            <button type="button" class="btn-secondary btn-sm" @click="copy()"><i class="fa-regular fa-copy"></i>Скопировать</button>
+                            <button type="button" class="btn-ghost btn-sm" @click="load()"><i class="fa-solid fa-rotate"></i>Проверить</button>
+                        </div>
+                        <p class="hint" x-text="'Ссылка одноразовая и живёт ' + link.minutes + ' минут. Не пересылайте её в общие чаты.'"></p>
+                    </div>
+                </template>
+            </div>
+        </template>
+    </div>
+</section>
+{% endmacro %}

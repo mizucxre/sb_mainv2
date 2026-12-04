@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_tg_access.html" import tg_access_card %}
 {% block page_title %}{{ "Редактирование администратора" if user else "Новый администратор" }}{% endblock %}
 {% block content %}
 {% set edit_data = {
@@ -206,6 +207,11 @@
                         @click="form.is_active = !form.is_active"></button>
             </div>
         </section>
+
+        {# ---------- Вход через Telegram (мини-апп) ---------- #}
+        {% if user and can("admin_users.edit") %}
+        {{ tg_access_card("/admin/api/admin/users/" ~ user.id ~ "/telegram", manage=True) }}
+        {% endif %}
 
         {# ---------- Кнопки (десктоп) ---------- #}
         <div class="hidden justify-end gap-2 lg:flex">
