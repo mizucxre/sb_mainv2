@@ -191,9 +191,9 @@ async def roles_page(request: Request, admin: dict = Depends(require("roles.view
     return render(request, "roles.html", admin, "roles")
 
 
-@router.get("/admin-chat", response_class=HTMLResponse)
-async def admin_chat_page(request: Request, admin: dict = Depends(get_current_admin)):
-    return render(request, "admin_chat.html", admin, "admin_chat")
+@router.get("/activity", response_class=HTMLResponse)
+async def activity_page(request: Request, admin: dict = Depends(require("reports.view"))):
+    return render(request, "activity.html", admin, "activity")
 
 
 @router.get("/profile", response_class=HTMLResponse)

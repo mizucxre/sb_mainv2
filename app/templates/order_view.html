@@ -9,6 +9,16 @@
     </a>
 
     <section class="card card-pad mb-4">
+        {# фото поста из канала оплат #}
+        <div class="-mx-1 mb-4 flex gap-3 overflow-x-auto px-1 pb-2" x-show="postPhotos" x-cloak>
+            <template x-for="i in postPhotos" :key="i">
+                <button type="button" class="card shrink-0 overflow-hidden !rounded-[18px] p-0" @click="photo = i - 1"
+                        :aria-label="'Фото разбора ' + i">
+                    <img :src="`/app/photo/${postId}/${i - 1}`" alt="" loading="lazy"
+                         class="h-56 w-auto max-w-[78vw] object-cover sm:h-64" @error="$el.closest('button').remove()">
+                </button>
+            </template>
+        </div>
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div class="flex min-w-0 items-start gap-3">
                 <span class="country-tag lg shrink-0" :data-c="order.country" x-text="order.country" :title="countryName(order.country)"></span>
@@ -50,7 +60,7 @@
                 <dd class="mt-0.5 break-words font-bold" x-text="order.client_name || '—'"></dd>
             </div>
             <div><dt class="text-xs font-bold text-ink-3">Страна</dt><dd class="mt-0.5 font-bold" x-text="countryName(order.country)"></dd></div>
-            <div><dt class="text-xs font-bold text-ink-3">Подписчиков</dt><dd class="mt-0.5 font-bold tabular" x-text="loaded ? subscribers : '…'"></dd></div>
+            <div><dt class="text-xs font-bold text-ink-3">Пост в канале</dt><dd class="mt-0.5 font-bold" x-text="postAt ? fmtDateTime(postAt) : (loaded ? 'нет' : '…')"></dd></div>
             <div><dt class="text-xs font-bold text-ink-3">Создан</dt><dd class="mt-0.5 font-bold" x-text="fmtDateTime(order.created_at)"></dd></div>
             <div><dt class="text-xs font-bold text-ink-3">Обновлён</dt><dd class="mt-0.5 font-bold" x-text="fmtDateTime(order.updated_at)" :title="timeAgo(order.updated_at)"></dd></div>
         </dl>
@@ -245,6 +255,24 @@
         </div>
     </div>
     {% endif %}
+
+    {# ---------- просмотр фото разбора ---------- #}
+    <div class="modal-backdrop" x-show="photo !== null" x-cloak x-transition.opacity @click.self="photo = null" @keydown.escape.window="photo = null">
+        <div class="modal sm:max-w-2xl">
+            <div class="modal-header">
+                <h3 class="modal-title" x-text="order.order_id + (postPhotos > 1 ? ` · фото ${photo + 1} из ${postPhotos}` : '')"></h3>
+                <button class="btn-icon btn-ghost" @click="photo = null" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body pb-5">
+                <img :src="photo !== null ? `/app/photo/${postId}/${photo}` : ''" alt="Фото разбора" class="mx-auto max-h-[68vh] rounded-2xl">
+                <div class="mt-4 flex items-center justify-between gap-2">
+                    <button class="btn-secondary btn-sm" x-show="postPhotos > 1" @click="photo = (photo + postPhotos - 1) % postPhotos"><i class="fa-solid fa-arrow-left"></i></button>
+                    <a :href="postUrl" target="_blank" rel="noopener" class="btn-ghost btn-sm mx-auto"><i class="fa-brands fa-telegram"></i>Пост в канале оплат</a>
+                    <button class="btn-secondary btn-sm" x-show="postPhotos > 1" @click="photo = (photo + 1) % postPhotos"><i class="fa-solid fa-arrow-right"></i></button>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 {% endblock %}
 
@@ -260,7 +288,7 @@ function orderView() {
         order: ORDER_INITIAL,
         participants: PARTICIPANTS_INITIAL.map((p) => ({ ...p, _busy: false })),
         subscribers: 0, subscribersList: [], groups: [],
-        postUrl: null, postAt: null,
+        postUrl: null, postAt: null, postId: null, postPhotos: 0, photo: null,
         loaded: false,
         reminder: { open: false, usernames: [], message: "", sending: false },
         stageHint: {
@@ -298,6 +326,8 @@ function orderView() {
                 this.groups = d.groups || [];
                 this.postUrl = d.post_url || null;
                 this.postAt = d.post_at || null;
+                this.postId = d.post_id || null;
+                this.postPhotos = d.photos || 0;
                 this.loaded = true;
             } catch (e) { toastError(e); }
         },

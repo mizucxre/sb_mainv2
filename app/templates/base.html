@@ -54,9 +54,9 @@
     {"key": "addresses", "href": "/admin/addresses", "icon": "fa-location-dot", "label": "Адреса", "perm": "addresses.view"},
     {"section": "Общение"},
     {"key": "broadcast", "href": "/admin/broadcast", "icon": "fa-paper-plane", "label": "Рассылки", "perm": "broadcast.send"},
-    {"key": "admin_chat", "href": "/admin/admin-chat", "icon": "fa-comments", "label": "Чат команды", "perm": None},
     {"section": "Аналитика"},
     {"key": "reports", "href": "/admin/reports", "icon": "fa-chart-simple", "label": "Отчёты", "perm": "reports.view"},
+    {"key": "activity", "href": "/admin/activity", "icon": "fa-chart-line", "label": "Активность клиентов", "perm": "reports.view"},
     {"section": "Управление"},
     {"key": "admin_users", "href": "/admin/admin-users", "icon": "fa-user-shield", "label": "Администраторы", "perm": "admin_users.view"},
     {"key": "roles", "href": "/admin/roles", "icon": "fa-key", "label": "Роли и доступ", "perm": "roles.view"},
@@ -176,7 +176,6 @@
                                 <div class="text-xs text-ink-3">{{ current_admin.role }}</div>
                             </div>
                             <a href="/admin/profile" class="menu-item"><i class="fa-solid fa-user w-4"></i>Профиль</a>
-                            <a href="/admin/admin-chat" class="menu-item"><i class="fa-solid fa-comments w-4"></i>Чат команды</a>
                             <div class="my-1 border-t border-line"></div>
                             <a href="/admin/logout" class="menu-item !text-danger"><i class="fa-solid fa-arrow-right-from-bracket w-4"></i>Выйти</a>
                         </div>

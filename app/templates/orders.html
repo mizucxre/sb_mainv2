@@ -202,6 +202,11 @@
                 <template x-if="!drawer.data"><div class="space-y-3"><div class="skeleton h-20"></div><div class="skeleton h-40"></div></div></template>
                 <template x-if="drawer.data">
                     <div class="space-y-5">
+                        <a :href="`/admin/orders/${encodeURIComponent(drawer.data.order.order_id)}`" class="card block overflow-hidden !rounded-[18px] p-0"
+                           x-show="drawer.data.photos" x-cloak>
+                            <img :src="drawer.data.photos ? `/app/photo/${drawer.data.post_id}/0` : ''" alt="Фото разбора" loading="lazy"
+                                 class="max-h-64 w-full object-cover">
+                        </a>
                         <div class="rounded-2xl bg-surface-2 p-4">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-xs font-extrabold uppercase tracking-wider text-ink-3">Этапы клиентов</span>

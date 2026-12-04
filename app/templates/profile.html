@@ -33,7 +33,7 @@
         <div class="card-header">
             <div>
                 <h2 class="card-title">Личные данные</h2>
-                <p class="text-xs text-ink-3">Email и аватар видны коллегам</p>
+                <p class="text-xs text-ink-3">Email и фото видны коллегам</p>
             </div>
         </div>
         <div class="card-pad space-y-4">
@@ -46,28 +46,22 @@
             </div>
 
             <div>
-                <label class="label" for="p-avatar">Аватар</label>
-                <div class="flex items-start gap-3">
-                    <span class="avatar h-14 w-14 shrink-0 text-lg">
-                        <template x-if="previewOk"><img :src="profile.avatar_url" alt="" referrerpolicy="no-referrer" @error="previewBroken = true" @load="previewBroken = false"></template>
-                        <template x-if="!previewOk"><span x-text="initials(me.username)"></span></template>
+                <span class="label">Аватар</span>
+                <div class="flex items-center gap-3">
+                    <span class="avatar h-16 w-16 shrink-0 text-lg">
+                        <template x-if="savedAvatar && !savedBroken"><img :src="savedAvatar" alt="" referrerpolicy="no-referrer" @error="savedBroken = true"></template>
+                        <template x-if="!savedAvatar || savedBroken"><span x-text="initials(me.username)"></span></template>
                     </span>
-                    <div class="min-w-0 flex-1">
-                        <div class="flex gap-2">
-                            <input id="p-avatar" type="url" inputmode="url" class="input min-w-0 flex-1" :class="errors.avatar && 'is-invalid'"
-                                   x-model.trim="profile.avatar_url" @input="errors.avatar = ''; previewBroken = false"
-                                   placeholder="https://…/photo.jpg" maxlength="255"
-                                   autocomplete="photo" autocapitalize="none" autocorrect="off" spellcheck="false">
-                            <button type="button" class="btn-secondary btn-icon min-h-[44px] w-11 shrink-0" x-show="profile.avatar_url" x-cloak
-                                    @click="profile.avatar_url = ''; errors.avatar = ''" aria-label="Убрать аватар" title="Убрать аватар">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
-                        </div>
-                        <p class="field-error" x-show="errors.avatar" x-text="errors.avatar"></p>
-                        <p class="hint" x-show="!errors.avatar && previewBroken && profile.avatar_url" x-cloak>Картинка по этой ссылке не открывается — проверьте адрес.</p>
-                        <p class="hint" x-show="!errors.avatar && !(previewBroken && profile.avatar_url)">Ссылка на картинку, начинается с https://. Пусто — покажем инициалы.</p>
+                    <div class="flex flex-wrap gap-2">
+                        <label class="btn-secondary btn-sm cursor-pointer" :class="uploading && 'pointer-events-none opacity-60'">
+                            <i class="fa-solid" :class="uploading ? 'fa-spinner fa-spin' : 'fa-camera'"></i>
+                            <span x-text="uploading ? 'Загружаем…' : (savedAvatar ? 'Сменить фото' : 'Загрузить фото')"></span>
+                            <input type="file" accept="image/*" class="hidden" @change="uploadAvatar($event)">
+                        </label>
+                        <button type="button" class="btn-ghost btn-sm" x-show="savedAvatar" x-cloak @click="removeAvatar()"><i class="fa-solid fa-xmark"></i>Убрать</button>
                     </div>
                 </div>
+                <p class="hint">Фото хранится в закрытом Telegram-канале SEABLUU. JPG, PNG или WEBP до 10 МБ — обрежем до квадрата.</p>
             </div>
 
             <div class="flex justify-end">
@@ -214,14 +208,35 @@ function profilePage() {
     return {
         me: SB.user || { username: "", permissions: [], is_super: false },
         savedEmail, savedAvatar, savedBroken: false,
-        profile: { email: savedEmail, avatar_url: savedAvatar },
-        previewBroken: false,
+        profile: { email: savedEmail },
+        uploading: false,
         pw: { current: "", new: "", confirm: "" },
         showPw: false, savingProfile: false, savingPw: false,
-        errors: { email: "", avatar: "", current: "", new: "", confirm: "" },
+        errors: { email: "", current: "", new: "", confirm: "" },
 
-        get previewOk() { return /^https:\/\/\S+$/.test(this.profile.avatar_url) && !this.previewBroken; },
-        get profileDirty() { return this.profile.email !== this.savedEmail || this.profile.avatar_url !== this.savedAvatar; },
+        get profileDirty() { return this.profile.email !== this.savedEmail; },
+
+        async uploadAvatar(ev) {
+            const file = ev.target.files && ev.target.files[0];
+            ev.target.value = "";
+            if (!file) return;
+            if (file.size > 10 * 1024 * 1024) { toast("Фото больше 10 МБ", "error"); return; }
+            const form = new FormData();
+            form.append("file", file, file.name || "avatar.jpg");
+            this.uploading = true;
+            try {
+                await api("/admin/api/admin/profile/avatar", { method: "POST", body: form });
+                toast("Аватар обновлён — обновляем страницу");
+                setTimeout(() => location.reload(), 600);
+            } catch (e) { toastError(e); this.uploading = false; }
+        },
+        async removeAvatar() {
+            try {
+                await api("/admin/api/admin/profile/avatar", { method: "DELETE" });
+                toast("Аватар убран");
+                setTimeout(() => location.reload(), 500);
+            } catch (e) { toastError(e); }
+        },
         get myGroups() {
             const perms = [...new Set(this.me.permissions || [])];
             const groups = [];
@@ -253,28 +268,19 @@ function profilePage() {
         },
 
         async saveProfile() {
-            this.errors.email = ""; this.errors.avatar = "";
-            const { email, avatar_url } = this.profile;
+            this.errors.email = "";
+            const { email } = this.profile;
             if (email && !EMAIL_RE.test(email)) this.errors.email = "Похоже, в email опечатка";
-            if (avatar_url && !avatar_url.startsWith("https://")) this.errors.avatar = "Ссылка должна начинаться с https://";
-            else if (avatar_url.length > 255) this.errors.avatar = "Слишком длинная ссылка (до 255 символов)";
-            if (this.errors.email || this.errors.avatar) return;
+            if (this.errors.email) return;
 
             this.savingProfile = true;
-            const avatarChanged = avatar_url !== this.savedAvatar;
             try {
-                await api("/admin/api/admin/profile", { method: "PUT", body: { email, avatar_url } });
-                if (avatarChanged) {
-                    toast("Профиль обновлён — обновляем страницу");
-                    setTimeout(() => location.reload(), 700);
-                    return;
-                }
+                await api("/admin/api/admin/profile", { method: "PUT", body: { email } });
                 this.savedEmail = email;
                 toast("Профиль обновлён");
             } catch (e) {
                 const m = (e.message || "").toLowerCase();
                 if (m.includes("email")) this.errors.email = e.message;
-                else if (m.includes("аватар") || m.includes("ссылк")) this.errors.avatar = e.message;
                 else toastError(e);
             }
             this.savingProfile = false;

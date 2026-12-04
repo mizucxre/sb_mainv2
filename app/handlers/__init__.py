@@ -10,10 +10,15 @@ _seen_users = {}
 async def _track_user(update, context):
     """Запоминаем Telegram ID ↔ ник (раз в час на человека): так бот пишет о новых разборах."""
     import time
-    from app.services import razbor
+    from app.services import activity, razbor
     user = update.effective_user
     if not user or user.is_bot:
         return
+    # журнал действий клиентов (видно в админке, «Активность»)
+    mode = context.user_data.get("mode") if context.user_data is not None else None
+    act = activity.bot_action(update, mode)
+    if act:
+        await activity.log(user.id, user.username, "bot", act[0], act[1])
     key = (user.id, user.username)
     if time.time() - _seen_users.get(key, 0) < 3600:
         return

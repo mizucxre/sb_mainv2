@@ -106,21 +106,6 @@ class AdminUserUpdate(BaseModel):
         alias_generator = None
         extra = "forbid"
 
-class AdminChatMessage(BaseModel):
-    id: int
-    user_id: int
-    username: str
-    message: str
-    is_system: bool = False
-    created_at: Optional[datetime] = None
-    avatar_url: Optional[str] = None
-
-    class Config:
-        from_attributes = True
-
-class AdminChatMessageCreate(BaseModel):
-    message: str
-
 # Модели для системы ролей и разрешений
 class Permission(BaseModel):
     id: int

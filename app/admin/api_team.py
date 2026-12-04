@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 
 from app.models import AdminUserCreate, AdminUserUpdate
-from app.services.admin_chat_service import AdminChatService
 from app.services.admin_service import AdminService
 from app.services import tg_auth
 from app.services.role_service import RoleService
@@ -313,23 +312,3 @@ async def user_telegram_unlink(user_id: int, admin: dict = Depends(require("admi
     await tg_auth.unlink(user_id)
     logger.info(f"Telegram unlinked from admin {user_id} by {admin['username']}")
     return {"success": True, "message": "Telegram отвязан"}
-
-
-# --- Чат команды -------------------------------------------------------------------
-
-@router.get("/admin/chat/messages")
-async def chat_messages(admin: dict = Depends(get_current_admin)):
-    messages = await AdminChatService.get_recent_messages(100)
-    return {"messages": to_jsonable(messages)}
-
-
-@router.post("/admin/chat/messages")
-async def chat_send(request: Request, admin: dict = Depends(get_current_admin)):
-    data = await _json(request)
-    text = (data.get("message") or "").strip()
-    if not text:
-        raise HTTPException(400, "Пустое сообщение")
-    if len(text) > 2000:
-        raise HTTPException(400, "Сообщение длиннее 2000 символов")
-    message = await AdminChatService.create_message(admin["user_id"], text)
-    return {"success": True, "message": to_jsonable(message)}

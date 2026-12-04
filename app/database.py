@@ -310,6 +310,21 @@ class Database:
             ''')
             await self._migrate_stages_v1(conn)
 
+            # ---- Журнал действий клиентов в боте и мини-аппе (новая таблица) ----
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS client_events (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT,
+                    username VARCHAR(100),
+                    source VARCHAR(10) NOT NULL,
+                    action VARCHAR(40) NOT NULL,
+                    detail VARCHAR(200),
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            ''')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_client_events_created ON client_events(created_at DESC)')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_client_events_user ON client_events(user_id, created_at DESC)')
+
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_box ON box_items(box_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_username ON box_items(lower(username))')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_events_box ON box_events(box_id, created_at)')

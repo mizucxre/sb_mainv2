@@ -177,9 +177,9 @@ async def get_order(order_id: str, admin: dict = Depends(require("orders.view"))
         )
         # последний пост разбора в канале оплат (номер сравниваем без дефисов и регистра)
         post = await conn.fetchrow(
-            """SELECT message_id, posted_at FROM tg_pay_posts
+            """SELECT message_id, posted_at, jsonb_array_length(photos) AS photos FROM tg_pay_posts
                WHERE chat = $1 AND regexp_replace(upper(order_id), '[^A-Z0-9]', '', 'g') = $2
-               ORDER BY message_id DESC LIMIT 1""",
+               ORDER BY (jsonb_array_length(photos) > 0) DESC, message_id DESC LIMIT 1""",
             PAY_CHAT, razbor.norm_order(order.order_id),
         )
     return {
@@ -187,6 +187,9 @@ async def get_order(order_id: str, admin: dict = Depends(require("orders.view"))
         "participants": participants,
         "post_url": f"https://t.me/{PAY_CHAT}/{post['message_id']}" if post else None,
         "post_at": post["posted_at"].isoformat() if post and post["posted_at"] else None,
+        # фото поста отдаёт публичный адрес мини-аппа /app/photo/<post_id>/<n> (канал публичный)
+        "post_id": post["message_id"] if post else None,
+        "photos": post["photos"] if post else 0,
         "subscribers": len(subs),
         "subscribers_list": [r["username"] for r in subs if r["username"]],
     }

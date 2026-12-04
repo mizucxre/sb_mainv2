@@ -178,6 +178,30 @@ def thumbnail(key: str, data: bytes, side: int = THUMB_SIDE) -> Optional[bytes]:
     return thumb
 
 
+def square_image(data: bytes, side: int = 512) -> bytes:
+    """Аватар: центр картинки в квадрат side×side, JPEG. Бросает ValueError, если это не картинка."""
+    from PIL import Image, ImageOps
+    try:
+        with Image.open(io.BytesIO(data)) as src:
+            img = ImageOps.exif_transpose(src)
+            img = ImageOps.fit(img.convert("RGBA") if img.mode in ("P", "LA") else img, (side, side), Image.LANCZOS)
+            if img.mode not in ("RGB", "L"):
+                rgba = img.convert("RGBA")
+                img = Image.new("RGB", rgba.size, "white")
+                img.paste(rgba, mask=rgba.split()[-1])
+            out = io.BytesIO()
+            img.save(out, "JPEG", quality=88, optimize=True)
+    except Exception as e:
+        raise ValueError("Не похоже на картинку") from e
+    return out.getvalue()
+
+
+async def get(media_id: int) -> Optional[dict]:
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT * FROM media WHERE id = $1", media_id)
+    return dict(row) if row else None
+
+
 # --- запись ----------------------------------------------------------------------
 
 def _message_file(msg):

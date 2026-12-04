@@ -51,6 +51,20 @@
                     вход <span class="font-bold text-ink-2" x-text="initial.last_login ? timeAgo(initial.last_login) : 'ещё не входил'"></span>
                 </div>
             </div>
+            {% if can("admin_users.edit") %}
+            <label class="btn-secondary btn-sm shrink-0 cursor-pointer" x-data="{ busy: false }" :class="busy && 'pointer-events-none opacity-60'"
+                   title="Фото уйдёт в закрытый Telegram-канал SEABLUU">
+                <i class="fa-solid" :class="busy ? 'fa-spinner fa-spin' : 'fa-camera'"></i><span class="hidden sm:inline">Сменить фото</span>
+                <input type="file" accept="image/*" class="hidden" @change="
+                    const f = $event.target.files[0]; $event.target.value = '';
+                    if (!f) return;
+                    const form = new FormData(); form.append('file', f, f.name || 'avatar.jpg');
+                    busy = true;
+                    api('/admin/api/admin/users/{{ user.id }}/avatar', { method: 'POST', body: form })
+                        .then(() => { toast('Аватар обновлён'); setTimeout(() => location.reload(), 500); })
+                        .catch((e) => { toastError(e); busy = false; })">
+            </label>
+            {% endif %}
         </section>
         {% endif %}
 

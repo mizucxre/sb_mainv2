@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from app.admin.core import ASSET_VERSION, is_https, templates, to_jsonable
 from app.database import db
 from app.models import Address
-from app.services import media, razbor, tg_auth
+from app.services import activity, media, razbor, tg_auth
 from app.services.box_notify import bot_link, bot_username, fmt_deadline, proof_caption, public_url
 from app.services.box_service import BoxService, norm_username
 from app.services.user_service import AddressService
@@ -91,6 +91,7 @@ async def me(user: dict = Depends(tg_user)):
         await razbor.track_user(user["id"], user["username"], user["first_name"])
     except Exception as e:
         logger.warning(f"track_user failed: {e}")
+    await activity.log(user["id"], user["username"], "app", "app_open", every=300)
     return to_jsonable({
         "user": user,
         "razbors": await razbor.client_razbors(user["username"]),
@@ -108,6 +109,7 @@ async def mark_received(request: Request, user: dict = Depends(tg_user)):
     order_id = str(data.get("order_id") or "")[:50]
     if not await razbor.set_received(order_id, user["username"], bool(data.get("received"))):
         raise HTTPException(404, "Этого разбора нет среди ваших")
+    await activity.log(user["id"], user["username"], "app", "received" if data.get("received") else "unreceived", order_id)
     return {"success": True, "received": bool(data.get("received"))}
 
 
@@ -149,7 +151,9 @@ async def _box_view(box_id: int, user: dict) -> dict:
 
 @router.get("/app/api/box/{box_id}")
 async def box_detail(box_id: int, user: dict = Depends(tg_user)):
-    return to_jsonable(await _box_view(box_id, user))
+    view = await _box_view(box_id, user)
+    await activity.log(user["id"], user["username"], "app", "box_open", f"#{box_id} {view['title']}", every=60)
+    return to_jsonable(view)
 
 
 @router.post("/app/api/box/{box_id}/proof")
@@ -181,6 +185,7 @@ async def box_proof(box_id: int, file: UploadFile = File(...), user: dict = Depe
         raise HTTPException(409, "Неоплаченных позиций не осталось — возможно, чек уже отправлен")
     await BoxService.set_proof_media([i["id"] for i in claimed], up["file_id"], up["id"])
     logger.info(f"Box {box_id}: payment proof from @{user['username']} via mini app ({len(claimed)} items)")
+    await activity.log(user["id"], user["username"], "app", "proof", f"#{box_id} {box['title']}")
     return to_jsonable(await _box_view(box_id, user))
 
 
@@ -212,12 +217,14 @@ async def save_address(request: Request, user: dict = Depends(tg_user)):
     )
     if not await AddressService.upsert_address(address):
         raise HTTPException(500, "Не удалось сохранить адрес")
+    await activity.log(user["id"], user["username"], "app", "address_save")
     return {"success": True, "address": to_jsonable(address.model_dump())}
 
 
 @router.delete("/app/api/address")
 async def delete_address(user: dict = Depends(tg_user)):
     await AddressService.delete_address(user["id"])
+    await activity.log(user["id"], user["username"], "app", "address_delete")
     return {"success": True}
 
 
@@ -237,4 +244,5 @@ async def admin_login(request: Request, user: dict = Depends(tg_user)):
                         secure=is_https(request), samesite="lax")
     await AdminService.update_last_login(admin["id"])
     logger.info(f"Admin '{admin['username']}' signed in via Telegram {user['id']}")
+    await activity.log(user["id"], user["username"], "app", "admin_login", admin["username"])
     return response

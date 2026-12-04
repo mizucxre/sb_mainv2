@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block page_title %}Активность клиентов{% endblock %}
+{% block content %}
+<div x-data="activityPage()" x-init="init()">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Активность клиентов</h1>
+            <p class="page-subtitle">кто и что делает в боте и мини-аппе — видно, что люди пользуются 💙</p>
+        </div>
+        <button class="btn-secondary" @click="reload()" :disabled="loading"><i class="fa-solid fa-rotate" :class="loading && 'fa-spin'"></i>Обновить</button>
+    </div>
+
+    {# ---------- Цифры ---------- #}
+    <section class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <div class="stat">
+            <div class="flex items-start justify-between gap-2">
+                <span class="stat-label">За сутки</span>
+                <span class="stat-icon bg-aqua-soft text-aqua-ink"><i class="fa-solid fa-sun"></i></span>
+            </div>
+            <div class="stat-value" x-text="s ? s.stats.users_24h : '…'"></div>
+            <p class="hint" x-text="s ? `${s.stats.events_24h} ${plural(s.stats.events_24h, 'действие', 'действия', 'действий')}` : ''"></p>
+        </div>
+        <div class="stat">
+            <div class="flex items-start justify-between gap-2">
+                <span class="stat-label">За 7 дней</span>
+                <span class="stat-icon bg-star-soft text-star-ink"><i class="fa-solid fa-calendar-week"></i></span>
+            </div>
+            <div class="stat-value" x-text="s ? s.stats.users_7d : '…'"></div>
+            <p class="hint" x-text="s ? `новых: ${s.stats.new_7d} · за месяц: ${s.stats.users_30d}` : ''"></p>
+        </div>
+        <div class="stat">
+            <div class="flex items-start justify-between gap-2">
+                <span class="stat-label">Мини-апп, 7 дней</span>
+                <span class="stat-icon bg-blush-soft text-blush-ink"><i class="fa-solid fa-mobile-screen"></i></span>
+            </div>
+            <div class="stat-value" x-text="s ? s.stats.app_users_7d : '…'"></div>
+            <p class="hint" x-text="s ? `в боте: ${s.stats.bot_users_7d}` : ''"></p>
+        </div>
+        <div class="stat">
+            <div class="flex items-start justify-between gap-2">
+                <span class="stat-label">Знает бот</span>
+                <span class="stat-icon bg-mint-soft text-mint-ink"><i class="fa-solid fa-robot"></i></span>
+            </div>
+            <div class="stat-value" x-text="s ? s.stats.bot_known : '…'"></div>
+            <p class="hint">столько людей запускали бота — им приходят уведомления</p>
+        </div>
+    </section>
+
+    <div class="mb-6 grid gap-4 xl:grid-cols-5">
+        {# ---------- По дням ---------- #}
+        <section class="card min-w-0 xl:col-span-3">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Люди по дням</h2>
+                    <p class="text-xs text-ink-3">последние 14 дней · <span class="text-ocean-600">■</span> все · <span class="text-blush-ink">■</span> в мини-аппе</p>
+                </div>
+            </div>
+            <div class="card-pad">
+                <div class="flex h-48 items-end gap-1.5 sm:gap-2">
+                    <template x-for="d in (s ? s.days : [])" :key="d.date">
+                        <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" :title="`${fmtDay(d.date)}: ${d.users} чел., из них в мини-аппе ${d.app_users}, действий ${d.events}`">
+                            <span class="text-[11px] font-black tabular text-ink-2" x-text="d.users || ''"></span>
+                            <div class="relative w-full overflow-hidden rounded-t-lg bg-ocean-500" :style="`height: ${barH(d.users)}%`"
+                                 :class="!d.users && '!bg-surface-3'" style="min-height: 4px; border: 2px solid rgb(var(--edge)); border-bottom: 0">
+                                <div class="absolute inset-x-0 bottom-0 bg-blush" :style="`height: ${d.users ? Math.round(d.app_users / d.users * 100) : 0}%`"></div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+                <div class="mt-1.5 flex gap-1.5 sm:gap-2">
+                    <template x-for="(d, i) in (s ? s.days : [])" :key="'l' + d.date">
+                        <span class="min-w-0 flex-1 text-center text-[10px] font-bold text-ink-3" x-text="i % 2 ? '' : fmtDay(d.date)"></span>
+                    </template>
+                </div>
+            </div>
+        </section>
+
+        {# ---------- Что делают ---------- #}
+        <section class="card min-w-0 xl:col-span-2">
+            <div class="card-header"><div><h2 class="card-title">Что делают</h2><p class="text-xs text-ink-3">за 7 дней</p></div></div>
+            <ul class="card-pad space-y-2.5">
+                <template x-for="a in (s ? s.top_actions : [])" :key="a.source + a.action">
+                    <li class="flex items-center gap-2.5">
+                        <span class="badge" :class="a.source === 'app' ? 'badge-pink' : 'badge-info'" x-text="sourceLabel(a.source)"></span>
+                        <span class="min-w-0 flex-1 truncate text-sm font-bold" x-text="actionLabel(a.action)"></span>
+                        <span class="text-sm font-black tabular" x-text="a.n"></span>
+                        <span class="w-14 text-right text-xs font-bold text-ink-3" x-text="a.users + ' чел.'"></span>
+                    </li>
+                </template>
+                <template x-if="s && !s.top_actions.length">
+                    <li class="text-sm text-ink-3">Пока тихо — действия появятся, как только клиенты нажмут что-нибудь в боте или откроют приложение.</li>
+                </template>
+            </ul>
+            <template x-if="s && s.top_users.length">
+                <div class="px-4 pb-4 sm:px-5">
+                    <div class="mb-2 text-xs font-black uppercase tracking-wider text-ink-3">Самые активные</div>
+                    <div class="flex flex-wrap gap-2">
+                        <template x-for="u in s.top_users" :key="u.username">
+                            <button class="chip" @click="filters.q = u.username; loadFeed(true)">
+                                <span x-text="'@' + u.username"></span><b class="text-ink" x-text="u.n"></b>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+            </template>
+        </section>
+    </div>
+
+    {# ---------- Лента ---------- #}
+    <section class="card">
+        <div class="card-header flex-wrap">
+            <div><h2 class="card-title">Лента действий</h2><p class="text-xs text-ink-3">самые свежие сверху</p></div>
+            <div class="flex flex-wrap gap-2">
+                <button class="chip" :class="!filters.source && 'active'" @click="filters.source = ''; loadFeed(true)">Все</button>
+                <button class="chip" :class="filters.source === 'bot' && 'active'" @click="filters.source = 'bot'; loadFeed(true)"><i class="fa-solid fa-robot"></i>Бот</button>
+                <button class="chip" :class="filters.source === 'app' && 'active'" @click="filters.source = 'app'; loadFeed(true)"><i class="fa-solid fa-mobile-screen"></i>Мини-апп</button>
+            </div>
+        </div>
+        <div class="grid gap-3 border-b-2 border-dashed border-line px-4 py-3 sm:grid-cols-2 sm:px-5">
+            <div class="input-icon">
+                <i class="fa-solid fa-at"></i>
+                <input type="search" class="input" placeholder="ник клиента" x-model.debounce.400ms="filters.q" @input.debounce.400ms="loadFeed(true)"
+                       autocomplete="off" autocapitalize="none" spellcheck="false">
+            </div>
+            <select class="select" x-model="filters.action" @change="loadFeed(true)">
+                <option value="">Все действия</option>
+                <template x-for="[k, v] in Object.entries(actions)" :key="k"><option :value="k" x-text="v"></option></template>
+            </select>
+        </div>
+        <ul>
+            <template x-for="e in events" :key="e.id">
+                <li class="list-row items-center">
+                    <span class="avatar h-9 w-9 text-xs" x-text="(e.username || e.first_name || '?').slice(0, 2).toUpperCase()"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <template x-if="e.username"><a :href="'https://t.me/' + e.username" target="_blank" rel="noopener" class="truncate font-black text-ink hover:text-primary" x-text="'@' + e.username"></a></template>
+                            <template x-if="!e.username"><span class="truncate font-black text-ink-2" x-text="e.first_name || 'без ника'"></span></template>
+                            <span class="text-sm font-bold text-ink-2" x-text="actionLabel(e.action)"></span>
+                            <span class="mono text-xs text-ink-3" x-show="e.detail" x-text="e.detail"></span>
+                        </div>
+                        <div class="text-xs font-semibold text-ink-3" x-text="timeAgo(e.created_at) + ' · ' + fmtDateTime(e.created_at)"></div>
+                    </div>
+                    <span class="badge shrink-0" :class="e.source === 'app' ? 'badge-pink' : 'badge-info'" x-text="sourceLabel(e.source)"></span>
+                </li>
+            </template>
+        </ul>
+        <template x-if="!loadingFeed && !events.length">
+            <div class="empty-state"><img src="/admin/static/img/jelly.svg" alt=""><h3>Пока пусто</h3><p>Как только клиенты начнут нажимать кнопки в боте или открывать мини-апп, их действия появятся здесь.</p></div>
+        </template>
+        <div class="px-4 py-4 text-center sm:px-5" x-show="more">
+            <button class="btn-secondary" @click="loadFeed(false)" :disabled="loadingFeed"><i class="fa-solid" :class="loadingFeed ? 'fa-spinner fa-spin' : 'fa-angles-down'"></i>Показать ещё</button>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function activityPage() {
+    return {
+        s: null, events: [], page: 1, more: false,
+        actions: {}, sources: { bot: "бот", app: "мини-апп" },
+        filters: { source: "", action: "", q: "" },
+        loading: false, loadingFeed: false,
+        init() { this.reload(); },
+        async reload() {
+            this.loading = true;
+            try {
+                this.s = await api("/admin/api/activity/summary");
+                this.actions = this.s.actions;
+                this.sources = this.s.sources;
+            } catch (e) { toastError(e); }
+            await this.loadFeed(true);
+            this.loading = false;
+        },
+        async loadFeed(reset) {
+            this.loadingFeed = true;
+            const page = reset ? 1 : this.page + 1;
+            const qs = new URLSearchParams({ page, source: this.filters.source, action: this.filters.action, q: this.filters.q || "" });
+            try {
+                const d = await api("/admin/api/activity?" + qs);
+                this.events = reset ? d.events : this.events.concat(d.events);
+                this.page = d.page;
+                this.more = d.more;
+            } catch (e) { toastError(e); }
+            this.loadingFeed = false;
+        },
+        barH(n) {
+            const max = Math.max(1, ...(this.s ? this.s.days.map((d) => d.users) : [1]));
+            return n ? Math.max(6, Math.round(n / max * 100)) : 0;
+        },
+        fmtDay(iso) { return new Date(iso + "T00:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "short" }); },
+        actionLabel(a) { return this.actions[a] || a; },
+        sourceLabel(s) { return this.sources[s] || s; },
+    };
+}
+</script>
+{% endblock %}
