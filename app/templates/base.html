@@ -65,7 +65,7 @@
 
 {% macro avatar(user, size=36) -%}
 <span class="avatar" style="width: {{ size }}px; height: {{ size }}px; font-size: {{ (size * 0.38) | int }}px">
-    {%- if user and user.avatar_url -%}<img src="{{ user.avatar_url }}" alt="" referrerpolicy="no-referrer">
+    {%- if user and user.avatar_url -%}<img src="{{ user.avatar_url }}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">
     {%- else -%}{{ (user.username if user else '?')[:2] | upper }}{%- endif -%}
 </span>
 {%- endmacro %}
@@ -95,7 +95,7 @@
 </a>
 {% endmacro %}
 
-<div class="relative z-[1] flex min-h-screen">
+<div class="flex min-h-screen">
     {# ---------- Сайдбар (десктоп) ---------- #}
     <aside class="app-sidebar fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col lg:flex">
         <div class="px-4 pb-2 pt-6">{{ brand() }}</div>

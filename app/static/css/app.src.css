@@ -92,7 +92,7 @@
 
 @layer components {
   /* ---------- Пузырьки на фоне (как на лендинге) ---------- */
-  .sea-bubbles { @apply pointer-events-none fixed inset-0 overflow-hidden; z-index: 0; }
+  .sea-bubbles { @apply pointer-events-none fixed inset-0 overflow-hidden; z-index: -1; }
   .sea-bubbles i {
     position: absolute; bottom: -30px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%;
     border: 2px solid rgb(255 255 255 / .6);
@@ -164,7 +164,7 @@
 
   /* ---------- Карточки-стикеры ---------- */
   .card {
-    @apply rounded-[22px] bg-surface;
+    @apply min-w-0 rounded-[22px] bg-surface;
     border: 2.5px solid rgb(var(--edge));
     box-shadow: 5px 5px 0 rgb(var(--hard) / var(--hard-a));
   }
@@ -286,12 +286,15 @@
   .is-selected-row { @apply bg-aqua-soft/60; }
 
   /* ---------- Аватары ---------- */
+  /* аватар: без фото — силуэт «человек без авы», как в соцсетях; фото (img) перекрывает его */
   .avatar {
-    @apply inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-aqua-soft font-black text-ocean-800;
+    @apply inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full;
     border: 2px solid rgb(var(--edge));
+    background: #cfe8f8 url("/admin/static/img/avatar-default.svg") center / cover no-repeat;
+    color: transparent;
+    font-size: 0 !important;
   }
-  [data-theme="dark"] .avatar { @apply bg-ocean-700 text-ocean-100; }
-  .avatar img { @apply h-full w-full object-cover; }
+  .avatar img { @apply h-full w-full object-cover; background: rgb(var(--surface)); }
 
   /* ---------- Модалки, тосты, меню ---------- */
   .modal-backdrop { @apply fixed inset-0 z-50 flex items-end justify-center bg-ocean-900/45 p-0 backdrop-blur-sm sm:items-center sm:p-4; }

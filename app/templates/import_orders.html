@@ -253,7 +253,7 @@
     <div class="h-28 lg:hidden" x-show="rows.length" aria-hidden="true"></div>
 
     {# Импорт (телефон) — над нижней навигацией #}
-    <div class="fixed inset-x-0 bottom-[72px] z-30 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-xl lg:hidden" x-show="rows.length" x-cloak x-transition>
+    <div class="fixed inset-x-0 bottom-[calc(88px_+_env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-xl lg:hidden" x-show="rows.length" x-cloak x-transition>
         <div class="mx-auto max-w-5xl space-y-2">
             <div class="flex items-center justify-between gap-3">
                 <span class="cursor-pointer text-sm font-bold text-ink-2" @click="notify = !notify">Сообщить участникам в Telegram</span>

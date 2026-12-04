@@ -82,7 +82,7 @@
                 <template x-for="a in (s ? s.top_actions : [])" :key="a.source + a.action">
                     <li class="flex items-center gap-2.5">
                         <span class="badge" :class="a.source === 'app' ? 'badge-pink' : 'badge-info'" x-text="sourceLabel(a.source)"></span>
-                        <span class="min-w-0 flex-1 truncate text-sm font-bold" x-text="actionLabel(a.action)"></span>
+                        <span class="min-w-0 flex-1 text-sm font-bold leading-tight" x-text="actionLabel(a.action)"></span>
                         <span class="text-sm font-black tabular" x-text="a.n"></span>
                         <span class="w-14 text-right text-xs font-bold text-ink-3" x-text="a.users + ' чел.'"></span>
                     </li>

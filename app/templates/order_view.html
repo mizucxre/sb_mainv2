@@ -100,7 +100,7 @@
 
             <ul class="border-t border-line/80" x-show="participants.length">
                 <template x-for="p in participants" :key="p.username">
-                    <li class="flex items-start gap-3 border-b border-line/70 px-4 py-3 last:border-b-0 sm:px-5">
+                    <li class="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-line/70 px-4 py-3 last:border-b-0 sm:flex-nowrap sm:px-5">
                         <span class="avatar h-9 w-9 shrink-0 text-xs" x-text="initials(p.username)"></span>
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -125,6 +125,8 @@
                                 {% endif %}
                             </div>
                         </div>
+                        {# на телефоне кнопки — отдельной строкой под текстом, на компьютере — справа #}
+                        <div class="ml-12 flex w-full items-center gap-2 sm:ml-0 sm:w-auto sm:shrink-0">
                         {% if can("participants.edit") %}
                         <button class="btn-icon btn-ghost !h-[44px] !w-[44px] text-blush-ink" x-show="!p.paid" @click="openReminder([p.username])"
                                 :title="'Напомнить @' + p.username" :aria-label="'Напомнить @' + p.username">
@@ -141,6 +143,7 @@
                             <span x-text="p.paid ? 'Оплачено' : 'Не оплачено'"></span>
                         </span>
                         {% endif %}
+                        </div>
                     </li>
                 </template>
             </ul>

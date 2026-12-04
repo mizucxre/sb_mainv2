@@ -21,17 +21,17 @@
     {# ---------- Сводка ---------- #}
     <section class="mb-4 grid grid-cols-3 gap-2 sm:gap-4">
         <button class="stat !p-3 text-left transition hover:shadow-pop sm:!p-5" :class="f.paid === '' && 'ring-2 ring-ocean-300'" @click="setPaid('')">
-            <div class="stat-label truncate">Всего</div>
+            <div class="stat-label">Всего</div>
             <div class="stat-value !text-2xl sm:!text-3xl" x-text="summary ? summary.total : '—'"></div>
             <div class="mt-1 hidden text-xs font-semibold text-ink-3 sm:block">во всех заказах</div>
         </button>
         <button class="stat !p-3 text-left transition hover:shadow-pop sm:!p-5" :class="f.paid === 'true' && 'ring-2 ring-mint'" @click="setPaid('true')">
-            <div class="stat-label truncate">Оплатили</div>
+            <div class="stat-label">Оплатили</div>
             <div class="stat-value !text-2xl text-mint-ink sm:!text-3xl" x-text="summary ? summary.paid : '—'"></div>
             <div class="mt-1 hidden text-xs font-semibold text-ink-3 sm:block" x-text="summary ? `${paidPercent}% участников` : ''"></div>
         </button>
         <button class="stat !p-3 text-left transition hover:shadow-pop sm:!p-5" :class="f.paid === 'false' && 'ring-2 ring-blush'" @click="setPaid('false')">
-            <div class="stat-label truncate">Ждут оплаты</div>
+            <div class="stat-label">Ждут оплаты</div>
             <div class="stat-value !text-2xl text-blush-ink sm:!text-3xl" x-text="summary ? summary.unpaid : '—'"></div>
             <div class="mt-1 hidden text-xs font-semibold text-ink-3 sm:block">можно напомнить</div>
         </button>
@@ -213,7 +213,7 @@
 
     {% if can_edit %}
     {# ---------- Панель выбранных ---------- #}
-    <div class="fixed inset-x-0 bottom-[72px] z-40 flex justify-center px-3 lg:bottom-6 lg:pl-[264px]" x-show="selected.length" x-cloak x-transition>
+    <div class="fixed inset-x-0 bottom-[calc(88px_+_env(safe-area-inset-bottom))] z-40 flex justify-center px-3 lg:bottom-6 lg:pl-[264px]" x-show="selected.length" x-cloak x-transition>
         <div class="flex w-full max-w-xl items-center gap-2 rounded-2xl border border-line bg-surface p-3 shadow-pop">
             <span class="badge badge-pink tabular" x-text="selectedUsernames.length"></span>
             <span class="min-w-0 flex-1 truncate text-sm font-bold" x-text="plural(selectedUsernames.length, 'получатель', 'получателя', 'получателей')"></span>

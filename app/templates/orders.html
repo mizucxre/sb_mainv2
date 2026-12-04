@@ -169,7 +169,7 @@
     </div>
 
     {# ---------- Панель массовых действий ---------- #}
-    <div class="fixed inset-x-0 bottom-[72px] z-40 flex justify-center px-3 lg:bottom-6 lg:pl-[264px]" x-show="selected.length" x-cloak x-transition>
+    <div class="fixed inset-x-0 bottom-[calc(88px_+_env(safe-area-inset-bottom))] z-40 flex justify-center px-3 lg:bottom-6 lg:pl-[264px]" x-show="selected.length" x-cloak x-transition>
         <div class="flex w-full max-w-3xl flex-col gap-2 rounded-2xl border border-line bg-surface p-3 shadow-pop sm:flex-row sm:items-center">
             <div class="flex items-center gap-2 px-1">
                 <span class="badge badge-info tabular" x-text="selected.length"></span>
@@ -228,7 +228,7 @@
 
                         <dl class="grid grid-cols-2 gap-3 text-sm">
                             <div><dt class="text-xs font-bold text-ink-3">Метка</dt><dd class="font-bold" x-text="drawer.data.order.note || '—'"></dd></div>
-                            <div><dt class="text-xs font-bold text-ink-3">Подписчиков</dt><dd class="font-bold" x-text="drawer.data.subscribers"></dd></div>
+                            <div><dt class="text-xs font-bold text-ink-3">Пост в канале</dt><dd class="font-bold" x-text="drawer.data.post_at ? fmtDateTime(drawer.data.post_at) : 'нет'"></dd></div>
                             <div><dt class="text-xs font-bold text-ink-3">Создан</dt><dd class="font-bold" x-text="fmtDateTime(drawer.data.order.created_at)"></dd></div>
                             <div><dt class="text-xs font-bold text-ink-3">Обновлён</dt><dd class="font-bold" x-text="fmtDateTime(drawer.data.order.updated_at)"></dd></div>
                         </dl>
