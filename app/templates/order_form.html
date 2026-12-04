@@ -14,7 +14,7 @@
                 {% if order %}Изменить заказ <span class="mono !text-[0.85em] font-extrabold">{{ order.order_id }}</span>{% else %}Новый заказ{% endif %}
             </h1>
             <p class="page-subtitle">
-                {% if order %}Можно поменять номер, клиентов, страну, статус и метку.{% else %}Заполните поля — участники с @username получат сообщение в Telegram.{% endif %}
+                {% if order %}Можно поменять номер, клиентов, страну и метку.{% else %}Разборы из канала оплат появляются сами — вручную нужно, только если поста нет.{% endif %}
             </p>
         </div>
         {% if not order %}
@@ -99,34 +99,14 @@
             <div class="mt-3 flex items-start gap-2.5 rounded-xl bg-aqua-soft px-3 py-2.5 text-xs font-bold text-aqua-ink">
                 <i class="fa-brands fa-telegram mt-0.5 text-sm"></i>
                 <span>
-                    {% if order %}Новые @участники получат сообщение о заказе в Telegram с кнопкой подписки. Те, кто уже есть в заказе, — нет.{% else %}Все @участники получат сообщение о заказе в Telegram с кнопкой подписки на обновления.{% endif %}
-                    Сообщение дойдёт, только если человек уже писал боту.
+                    {% if order %}Новые @участники получат в Telegram сообщение «разбор выкуплен». Те, кто уже есть в заказе, — нет.{% else %}Все @участники получат в Telegram сообщение «разбор выкуплен» с кнопкой мини-аппа.{% endif %}
+                    Сообщение дойдёт, только если человек уже запускал бота.
                 </span>
             </div>
         </section>
 
-        {# ---------- Статус, метка, группа ---------- #}
+        {# ---------- Метка ---------- #}
         <section class="card card-pad space-y-5">
-            <div>
-                <label class="label" for="f-status">Статус</label>
-                <select id="f-status" class="select" x-model="f.status" :class="errors.status && 'is-invalid'">
-                    <template x-for="(s, i) in SB.statuses" :key="s">
-                        <option :value="s" x-text="`${i + 1}. ${s}`" :selected="s === f.status"></option>
-                    </template>
-                </select>
-                <p class="field-error" x-show="errors.status" x-text="errors.status" x-cloak></p>
-                <div class="status-track mt-3" aria-hidden="true">
-                    <template x-for="(s, i) in SB.statuses" :key="i">
-                        <span :class="i <= statusInfo(f.status).index && (statusInfo(f.status).tone === 'success' ? 'done' : 'on')"></span>
-                    </template>
-                </div>
-                {% if order %}
-                <p class="hint" x-show="f.status !== initial.status" x-cloak>
-                    <i class="fa-solid fa-bell text-[10px]"></i> Подписчики заказа получат уведомление о новом статусе.
-                </p>
-                {% endif %}
-            </div>
-
             <div>
                 <label class="label" for="f-note">Метка <span class="font-semibold text-ink-3">· необязательно</span></label>
                 <input id="f-note" type="text" class="input" x-model="f.note" list="notes-list" :class="errors.note && 'is-invalid'"
@@ -141,6 +121,10 @@
                     </template>
                 </div>
             </div>
+            <p class="flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-xs font-semibold text-ink-3">
+                <i class="fa-solid fa-circle-info mt-0.5"></i>
+                <span>Этапы у каждого клиента свои: 🛒 выкуплен → 📦 оплата коробки → ✅ получил. Они ставятся сами — по посту в канале, коробке и отметке клиента.</span>
+            </p>
         </section>
 
         {# ---------- Кнопки (десктоп) ---------- #}
@@ -169,7 +153,7 @@
 
 {% block scripts %}
 <script>
-const ORDER_INITIAL = {{ (order.model_dump(mode="json") if order else None) | tojson }};
+const ORDER_INITIAL = {{ (order.model_dump(mode="json", exclude={"status": true}) if order else None) | tojson }};
 
 function orderForm() {
     const o = ORDER_INITIAL;
@@ -181,7 +165,6 @@ function orderForm() {
             order_id: o ? o.order_id : "",
             client_name: o ? o.client_name : "",
             country: o ? o.country : "KR",
-            status: o ? o.status : (SB.statuses[0] || ""),
             note: o ? (o.note || "") : "",
             group_id: "",
         },
@@ -223,7 +206,7 @@ function orderForm() {
                     .catch(() => {});
             }
             // ошибки исчезают, как только поле поправили
-            ["order_id", "client_name", "country", "status", "note"].forEach((k) =>
+            ["order_id", "client_name", "country", "note"].forEach((k) =>
                 this.$watch("f." + k, () => { if (this.errors[k]) delete this.errors[k]; }));
         },
 
@@ -258,7 +241,6 @@ function orderForm() {
             if (!this.normId) e.order_id = "Укажите номер заказа";
             if (!this.f.client_name.trim()) e.client_name = "Укажите клиентов, например @username";
             if (!/^[A-Z]{2,3}$/.test((this.f.country || "").toUpperCase())) e.country = "Код страны из 2–3 латинских букв (KR, CN…)";
-            if (!this.f.status) e.status = "Выберите статус";
             this.errors = e;
             return !Object.keys(e).length;
         },
@@ -271,7 +253,6 @@ function orderForm() {
                 order_id: this.normId,
                 client_name: this.f.client_name.trim(),
                 country: this.f.country.toUpperCase(),
-                status: this.f.status,
                 note: this.f.note.trim(),
             };
             try {

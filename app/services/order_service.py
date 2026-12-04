@@ -29,7 +29,8 @@ class OrderService:
     
     @staticmethod
     async def add_order(order: Order) -> bool:
-        """Добавить новый заказ"""
+        """Добавить новый заказ. orders.status (NOT NULL) заполняется только при вставке —
+        статусов разборов больше нет, у существующего заказа его не трогаем."""
         try:
             async with db.pool.acquire() as conn:
                 await conn.execute('''
@@ -39,7 +40,6 @@ class OrderService:
                     client_name = EXCLUDED.client_name,
                     phone = EXCLUDED.phone,
                     origin = EXCLUDED.origin,
-                    status = EXCLUDED.status,
                     note = EXCLUDED.note,
                     country = EXCLUDED.country,
                     updated_at = NOW()
@@ -48,20 +48,6 @@ class OrderService:
                 return True
         except Exception as e:
             logger.error(f"Error adding order {order.order_id}: {e}")
-            return False
-    
-    @staticmethod
-    async def update_order_status(order_id: str, new_status: str) -> bool:
-        """Обновить статус заказа"""
-        try:
-            async with db.pool.acquire() as conn:
-                result = await conn.execute(
-                    "UPDATE orders SET status = $1, updated_at = NOW() WHERE order_id = $2",
-                    new_status, order_id
-                )
-                return "UPDATE 1" in result
-        except Exception as e:
-            logger.error(f"Error updating order status {order_id}: {e}")
             return False
     
     @staticmethod
@@ -118,31 +104,9 @@ class OrderService:
             return []
 
     @staticmethod
-    async def list_orders_by_status(statuses: List[str]) -> List[Order]:
-        """Список заказов по статусам"""
-        try:
-            async with db.pool.acquire() as conn:
-                rows = await conn.fetch(
-                    "SELECT order_id, client_name, phone, origin, status, note, country, created_at, updated_at FROM orders WHERE status = ANY($1) ORDER BY updated_at DESC",
-                    statuses
-                )
-                orders = []
-                for row in rows:
-                    order_dict = dict(row)
-                    if 'id' in order_dict:
-                        del order_dict['id']
-                    orders.append(Order(**order_dict))
-                return orders
-        except Exception as e:
-            logger.error(f"Error listing orders by status: {e}")
-            return []
-
-    @staticmethod
     async def update_order(order_id: str, update_data: dict, notify: bool = True) -> bool:
-        """Обновление заказа (в т.ч. переименование order_id).
-
-        Уведомления подписчикам отправляются в фоне и только после коммита.
-        """
+        """Обновление заказа (в т.ч. переименование order_id). Статусов разборов больше нет —
+        этапы у каждого клиента свои (app/services/razbor.py)."""
         try:
             old_order = await OrderService.get_order(order_id)
             if not old_order:
@@ -172,7 +136,7 @@ class OrderService:
                         target_id = new_id
 
                     set_parts, values = [], []
-                    for key in ("client_name", "country", "note", "status"):
+                    for key in ("client_name", "country", "note"):
                         if key in update_data:
                             values.append(update_data[key])
                             set_parts.append(f"{key} = ${len(values)}")
@@ -181,11 +145,6 @@ class OrderService:
                         await conn.execute(
                             f"UPDATE orders SET {', '.join(set_parts)}, updated_at = NOW() WHERE order_id = ${len(values)}",
                             *values)
-
-            new_status = update_data.get('status')
-            if notify and new_status and new_status != old_order.status:
-                from app.services.notify import notify_status_changed, run_in_background
-                run_in_background(notify_status_changed([target_id], new_status))
             return True
 
         except Exception as e:
@@ -193,9 +152,9 @@ class OrderService:
             return False
 
     @staticmethod
-    async def search_orders(status: Optional[str] = None, country: Optional[str] = None,
-                            note: Optional[str] = None, search: Optional[str] = None,
-                            group_id: Optional[int] = None, limit: int = 50, offset: int = 0):
+    async def search_orders(country: Optional[str] = None, note: Optional[str] = None,
+                            search: Optional[str] = None, group_id: Optional[int] = None,
+                            limit: int = 50, offset: int = 0):
         """Фильтрация и пагинация заказов на стороне БД. Возвращает (orders, total)."""
         where, params = [], []
 
@@ -203,8 +162,6 @@ class OrderService:
             params.append(value)
             where.append(cond.replace("$?", f"${len(params)}"))
 
-        if status:
-            add("o.status = $?", status)
         if country:
             add("o.country = $?", country.upper())
         if note:
@@ -225,44 +182,6 @@ class OrderService:
                     LIMIT ${len(params) + 1} OFFSET ${len(params) + 2}""",
                 *params, limit, offset)
         return [Order(**dict(r)) for r in rows], total
-
-    @staticmethod
-    async def get_analytics() -> Dict[str, Any]:
-        """Агрегаты для отчётов и дашборда — несколькими запросами вместо N+1."""
-        from app.config import STATUSES
-        final_status = STATUSES[-1] if STATUSES else None
-        async with db.pool.acquire() as conn:
-            total = await conn.fetchval("SELECT COUNT(*) FROM orders") or 0
-            status_rows = await conn.fetch("SELECT status, COUNT(*) AS c FROM orders GROUP BY status ORDER BY c DESC")
-            country_rows = await conn.fetch("SELECT COALESCE(country, '—') AS country, COUNT(*) AS c FROM orders GROUP BY 1 ORDER BY c DESC")
-            pay = await conn.fetchrow(
-                "SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE paid) AS paid, "
-                "COUNT(DISTINCT username) AS uniq FROM participants")
-            subs = await conn.fetchval("SELECT COUNT(*) FROM subscriptions") or 0
-            clients = await conn.fetchval("SELECT COUNT(*) FROM addresses") or 0
-            week = await conn.fetchval("SELECT COUNT(*) FROM orders WHERE created_at > NOW() - INTERVAL '7 days'") or 0
-            daily = await conn.fetch(
-                "SELECT date_trunc('day', created_at)::date AS d, COUNT(*) AS c FROM orders "
-                "WHERE created_at > NOW() - INTERVAL '30 days' GROUP BY 1 ORDER BY 1")
-        status_stats = {r['status']: r['c'] for r in status_rows}
-        completed = status_stats.get(final_status, 0) if final_status else 0
-        return {
-            "total_orders": total,
-            "completed_orders": completed,
-            "active_orders": total - completed,
-            "orders_last_7_days": week,
-            "unique_participants": pay['uniq'] or 0,
-            "total_subscriptions": subs,
-            "total_clients": clients,
-            "status_stats": status_stats,
-            "country_stats": {r['country']: r['c'] for r in country_rows},
-            "payment_stats": {
-                "total": pay['total'] or 0,
-                "paid": pay['paid'] or 0,
-                "unpaid": (pay['total'] or 0) - (pay['paid'] or 0),
-            },
-            "daily_orders": [{"date": r['d'].isoformat(), "count": r['c']} for r in daily],
-        }
 
     @staticmethod
     async def delete_order(order_id: str) -> bool:
@@ -293,26 +212,7 @@ class OrderService:
         except Exception as e:
             logger.error(f"Error deleting order {order_id}: {e}")
             return False
-            
-    @staticmethod
-    async def bulk_update_order_statuses(order_ids: List[str], new_status: str, notify: bool = True) -> int:
-        """Массовая смена статуса. Возвращает число обновлённых заказов; уведомления — в фоне."""
-        if not order_ids:
-            return 0
-        try:
-            async with db.pool.acquire() as conn:
-                rows = await conn.fetch(
-                    "UPDATE orders SET status = $1, updated_at = NOW() "
-                    "WHERE order_id = ANY($2) AND status IS DISTINCT FROM $1 RETURNING order_id",
-                    new_status, list(order_ids))
-            changed = [r['order_id'] for r in rows]
-            if notify and changed:
-                from app.services.notify import notify_status_changed, run_in_background
-                run_in_background(notify_status_changed(changed, new_status))
-            return len(changed)
-        except Exception as e:
-            logger.error(f"Error bulk updating order statuses: {e}")
-            return 0
+
 
 class ParticipantService:
     

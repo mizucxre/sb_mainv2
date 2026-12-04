@@ -5,11 +5,10 @@
  *   confirmAction({...})       — Promise<boolean>, красивое подтверждение
  *   can(perm)                  — есть ли право у текущего админа
  *   fmtDate / fmtDateTime / timeAgo / plural / debounce
- *   statusInfo(status)         — {index, tone, progress, short, emoji}
+ *   stageInfo(id) / stageBadge(id) — этап клиента в разборе (выкуплен / оплата коробки / получил)
  */
 (function () {
   const SB = (window.SB = window.SB || {});
-  SB.statuses = SB.statuses || [];
 
   // ---------- API ----------
   class ApiError extends Error {
@@ -147,25 +146,16 @@
   window.initials = (name) => (name || "?").replace(/^@/, "").slice(0, 2).toUpperCase();
 
   // ---------- Статусы заказов ----------
-  const EMOJI_RE = /^[\p{Extended_Pictographic}️‍\s]+/u;
-  window.statusInfo = (status) => {
-    const list = SB.statuses;
-    const index = list.indexOf(status);
-    const last = Math.max(list.length - 1, 1);
-    let tone = "neutral";
-    if (index === last) tone = "success";
-    else if (index >= 0 && index <= 2) tone = "info";
-    else if (index >= 3 && index <= 5) tone = "sea";
-    else if (index > 5) tone = "warn";
-    const m = (status || "").match(EMOJI_RE);
-    return {
-      index, tone, step: index + 1, total: list.length,
-      progress: index < 0 ? 0 : Math.round((index / last) * 100),
-      emoji: m ? m[0].trim() : "",
-      short: (status || "—").replace(EMOJI_RE, "").trim() || status || "—",
-    };
+
+  // ---------- Этапы клиента в разборе (вместо статусов разбора) ----------
+  // SB.stages = [{id: "bought", emoji: "🛒", title: "выкуплен"}, {id: "box", …}, {id: "received", …}]
+  SB.stages = SB.stages || [];
+  const STAGE_TONE = { bought: "info", box: "warn", received: "success" };
+  window.stageInfo = (id) => {
+    const s = SB.stages.find((x) => x.id === id) || { id, emoji: "", title: id || "—" };
+    return { ...s, tone: STAGE_TONE[id] || "neutral" };
   };
-  window.statusBadge = (status) => "badge badge-" + statusInfo(status).tone;
+  window.stageBadge = (id) => "badge badge-" + stageInfo(id).tone;
 
   // ---------- Карточка «Вход через Telegram» (templates/_tg_access.html) ----------
   window.tgAccessCard = (base) => ({

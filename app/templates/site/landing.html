@@ -161,12 +161,12 @@
       <div class="reveal">
         <span class="kicker">−100 м · где мой заказ?</span>
         <h2>спроси <span class="scribble">бота{{ scribble() }}</span></h2>
-        <p class="lead">В Telegram-боте можно в любой момент узнать статус заказа и подписаться на обновления — бот сам напишет, когда коробка двинется дальше.</p>
+        <p class="lead">Все твои разборы сами приплывают в бот из канала оплат — с фото и суммой. Бот напишет, когда разбор выкуплен и когда пора оплатить коробку, а «получил» отметишь сама.</p>
         <div class="how-track">
           <ol>
             <li><span class="n">1</span><span>Открой <b>@seabluu_helper_bot</b></span></li>
-            <li><span class="n">2</span><span>Напиши номер разбора: <span class="code">KR-1234</span> или <span class="code">CN-1234</span></span></li>
-            <li><span class="n">3</span><span>Нажми «Подписаться» — и жди новостей</span></li>
+            <li><span class="n">2</span><span>Нажми кнопку <b>SEABLUU</b> — там все твои разборы и коробки</span></li>
+            <li><span class="n">3</span><span>Посылка дома — жми «получил!»</span></li>
           </ol>
         </div>
         <div class="hero-cta" style="margin-top: 30px">
@@ -182,10 +182,10 @@
           <div class="chat" id="demoChat">
             <div class="msg me">KR-1234</div>
             <div class="msg bot">
-              📦 Заказ <b>KR-1234</b>
+              📦 Разбор <b>KR-1234</b>
               <span class="st" id="demoStatus">{{ statuses[0] }}</span>
               <span class="track-bar" id="demoBar">{% for s in statuses %}<i></i>{% endfor %}</span>
-              <span class="sub">🔔 Подписаться на обновления</span>
+              <span class="sub">📱 Открыть разборы</span>
             </div>
           </div>
           <div class="chat-input">Сообщение</div>

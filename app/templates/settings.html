@@ -87,34 +87,35 @@
     </section>
 
     <div class="grid gap-4 xl:grid-cols-5">
-        {# ---------- Этапы доставки ---------- #}
+        {# ---------- Этапы клиента (вместо статусов разбора) ---------- #}
         <section class="card min-w-0 xl:col-span-3">
             <div class="card-header">
                 <div>
-                    <h2 class="card-title">Этапы доставки</h2>
-                    <p class="text-xs text-ink-3" x-text="`${SB.statuses.length} ${plural(SB.statuses.length, 'статус', 'статуса', 'статусов')} — в таком порядке их видят клиенты`"></p>
+                    <h2 class="card-title">Этапы у клиента</h2>
+                    <p class="text-xs text-ink-3">У каждого клиента в разборе свой этап — так их видят в мини-аппе</p>
                 </div>
             </div>
             <ol class="card-pad">
-                <template x-for="(s, i) in SB.statuses" :key="s">
+                <template x-for="(s, i) in SB.stages" :key="s.id">
                     <li class="relative flex gap-3 pb-4 last:pb-0">
-                        <span class="absolute bottom-0 left-[17px] top-9 w-0.5 bg-line" x-show="i < SB.statuses.length - 1"></span>
-                        <span class="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold tabular"
-                              :class="i === SB.statuses.length - 1 ? 'bg-mint-soft text-mint-ink ring-2 ring-mint' : 'bg-primary-soft text-primary'"
-                              x-text="i + 1"></span>
-                        <div class="min-w-0 flex-1 pt-1.5">
-                            <div class="flex items-center gap-2">
-                                <span class="text-base" x-text="statusInfo(s).emoji"></span>
-                                <span class="text-sm font-bold text-ink" x-text="statusInfo(s).short"></span>
-                            </div>
+                        <span class="absolute bottom-0 left-[17px] top-9 w-0.5 bg-line" x-show="i < SB.stages.length - 1"></span>
+                        <span class="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base"
+                              :class="i === SB.stages.length - 1 ? 'bg-mint-soft ring-2 ring-mint' : 'bg-primary-soft'"
+                              x-text="s.emoji"></span>
+                        <div class="min-w-0 flex-1 pt-1">
+                            <div class="text-sm font-bold text-ink" x-text="s.title"></div>
+                            <p class="text-xs text-ink-3" x-text="{
+                                bought: 'Ставится сам: ник клиента появился в посте канала оплат t.me/seabluupay. Бот пишет клиенту.',
+                                box: 'Ставится сам: разбор с этим клиентом попал в опубликованную коробку — клиент оплачивает доставку.',
+                                received: 'Клиент отмечает сам в мини-аппе. Админ тоже может отметить в карточке разбора.'
+                            }[s.id]"></p>
                         </div>
                     </li>
                 </template>
             </ol>
             <div class="border-t border-line px-4 py-3 text-xs font-semibold text-ink-3 sm:px-5">
-                <i class="fa-solid fa-code mr-1"></i>
-                Статусы задаются в коде — <span class="mono">app/config.py</span> (список <span class="mono">STATUSES</span>).
-                Чтобы изменить их, нужна правка кода и перезапуск. При смене статуса подписчики заказа получают уведомление в Telegram.
+                <i class="fa-solid fa-rotate mr-1"></i>
+                Разборы из канала оплат подтягиваются сами каждые 10 минут — вручную создавать их не нужно.
             </div>
         </section>
 

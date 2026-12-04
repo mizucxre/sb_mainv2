@@ -97,9 +97,9 @@
                 <div>
                     <label class="label" for="paste">Строки заказов</label>
                     <textarea id="paste" class="textarea mono !min-h-[160px]" x-model="pasteText"
-                              placeholder="KR-1234; @anna_kim, @dana_shop; KR; выкуплен; 🌸&#10;5678; @aru_buyer&#10;CN-90; @zhanna_cn; CN"
+                              placeholder="KR-1234; @anna_kim, @dana_shop; KR; 🌸&#10;5678; @aru_buyer&#10;CN-90; @zhanna_cn; CN"
                               autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-                    <p class="hint">Одна строка — один заказ. Колонки через <b>Tab</b>, <b>;</b> или <b>|</b>: номер; клиенты; страна; статус; метка. Можно скопировать прямо из таблицы.</p>
+                    <p class="hint">Одна строка — один заказ. Колонки через <b>Tab</b>, <b>;</b> или <b>|</b>: номер; клиенты; страна; метка. Можно скопировать прямо из таблицы.</p>
                 </div>
                 <div>
                     <span class="label">Страна, если не указана</span>
@@ -135,10 +135,9 @@
                 <li><span class="mono font-extrabold">order_number</span> <span class="text-ink-3">/ order_id / номер</span><div class="text-xs text-ink-3">Номер. Без префикса добавится страна: 1234 → KR-1234</div></li>
                 <li><span class="mono font-extrabold">client_name</span> <span class="text-ink-3">/ client / клиент</span><div class="text-xs text-ink-3">@username через запятую</div></li>
                 <li><span class="mono font-extrabold">country</span> <span class="text-ink-3">/ страна</span><div class="text-xs text-ink-3">KR, CN… Пусто — CN</div></li>
-                <li><span class="mono font-extrabold">status</span> <span class="text-ink-3">/ статус</span><div class="text-xs text-ink-3">Пусто — «<span x-text="SB.statuses[0]"></span>»</div></li>
                 <li><span class="mono font-extrabold">note</span> <span class="text-ink-3">/ метка</span><div class="text-xs text-ink-3">Необязательно</div></li>
             </ul>
-            <p class="mt-3 text-xs text-ink-3">Строки без номера или клиента пропускаются. Заказы, которые уже есть, не перезапишутся.</p>
+            <p class="mt-3 text-xs text-ink-3">Строки без номера или клиента пропускаются. Заказы, которые уже есть, не перезапишутся. Колонку статуса, если она есть, просто не читаем — этапы у клиентов ставятся сами.</p>
         </aside>
     </div>
 
@@ -159,15 +158,6 @@
             </div>
         </div>
 
-        {# Массовая смена статуса #}
-        <div class="flex flex-col gap-2 border-b border-line/80 bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-            <span class="text-xs font-extrabold text-ink-3">Статус для всех:</span>
-            <select class="select !py-1.5 sm:max-w-xs" @change="if ($event.target.value) { rows.forEach((r) => (r.status = $event.target.value)); $event.target.value = ''; }">
-                <option value="">Выбрать…</option>
-                <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="s"></option></template>
-            </select>
-        </div>
-
         {# десктоп-таблица #}
         <div class="table-wrap hidden md:block">
             <table class="table">
@@ -177,7 +167,6 @@
                         <th class="w-40">Номер</th>
                         <th>Клиенты</th>
                         <th class="w-20">Страна</th>
-                        <th class="w-56">Статус</th>
                         <th class="w-32">Метка</th>
                         <th class="w-10"></th>
                     </tr>
@@ -203,11 +192,6 @@
                             <td>
                                 <input class="input !min-h-[36px] !py-1.5 !text-[13px] uppercase" x-model="r.country" maxlength="3"
                                        @input="r.country = r.country.toUpperCase().replace(/[^A-Z]/g, '')" :class="rowIssue(r) === 'country' && 'is-invalid'">
-                            </td>
-                            <td>
-                                <select class="select !min-h-[36px] !py-1.5 !text-[13px]" x-model="r.status">
-                                    <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="s" :selected="s === r.status"></option></template>
-                                </select>
                             </td>
                             <td><input class="input !min-h-[36px] !py-1.5 !text-[13px]" x-model="r.note" maxlength="1000"></td>
                             <td><button class="btn-icon btn-ghost btn-sm hover:!text-danger" @click="removeRow(i)" title="Убрать строку" aria-label="Убрать строку"><i class="fa-solid fa-xmark"></i></button></td>
@@ -235,9 +219,6 @@
                     <input class="input" x-model="r.client_name" placeholder="@username" aria-label="Клиенты"
                            :class="rowIssue(r) === 'client_name' && 'is-invalid'" autocapitalize="off" spellcheck="false" enterkeyhint="next">
                     <div class="text-xs text-ink-3" x-text="usersHint(r)"></div>
-                    <select class="select" x-model="r.status" aria-label="Статус">
-                        <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="s" :selected="s === r.status"></option></template>
-                    </select>
                     <div class="grid grid-cols-3 gap-2">
                         <input class="input uppercase" x-model="r.country" maxlength="3" placeholder="KR" aria-label="Страна"
                                @input="r.country = r.country.toUpperCase().replace(/[^A-Z]/g, '')" :class="rowIssue(r) === 'country' && 'is-invalid'" autocapitalize="characters">
@@ -265,7 +246,7 @@
         <div class="empty-state !py-10">
             <img src="/admin/static/img/jelly.webp" alt="">
             <h3>Здесь появятся заказы из файла</h3>
-            <p>Перед импортом можно поправить статус, страну или убрать лишние строки.</p>
+            <p>Перед импортом можно поправить номер, клиентов, страну или убрать лишние строки.</p>
         </div>
     </section>
 
@@ -294,10 +275,11 @@ function importPage() {
         order_id: ["order_number", "order_id", "номер", "номер заказа", "заказ"],
         client_name: ["client_name", "client", "клиент", "клиенты", "участники"],
         country: ["country", "страна"],
-        status: ["status", "статус"],
         note: ["note", "метка", "примечание", "комментарий"],
+        _skip: ["status", "статус"],   // старая колонка статуса — узнаём в заголовке и пропускаем
     };
-    const norm = (s) => String(s || "").replace(/[^\p{L}\p{N}\s()]/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
+    const COLS = ["order_id", "client_name", "country", "note"];
+    const LEGACY_COLS = ["order_id", "client_name", "country", null, "note"];   // старый формат: номер; клиенты; страна; статус; метка
     let keySeq = 0;
 
     return {
@@ -328,7 +310,6 @@ function importPage() {
                 order_id: String(o.order_id || "").trim().toUpperCase(),
                 client_name: String(o.client_name || "").trim(),
                 country: String(o.country || "").trim().toUpperCase(),
-                status: SB.statuses.includes(o.status) ? o.status : (SB.statuses[0] || ""),
                 note: String(o.note || "").trim(),
             };
         },
@@ -430,45 +411,33 @@ function importPage() {
         },
 
         // ---------- Текст ----------
-        matchStatus(raw) {
-            const v = String(raw || "").trim();
-            if (!v) return { status: SB.statuses[0], warn: false };
-            if (SB.statuses.includes(v)) return { status: v, warn: false };
-            if (/^\d{1,2}$/.test(v) && SB.statuses[+v - 1]) return { status: SB.statuses[+v - 1], warn: false };
-            const t = norm(v);
-            const found = SB.statuses.find((s) => norm(s) === t) || SB.statuses.find((s) => norm(s).includes(t) && t.length >= 4);
-            return found ? { status: found, warn: false } : { status: SB.statuses[0], warn: true };
-        },
         parseText() {
             const lines = this.pasteText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
             if (!lines.length) return;
             const split = (l) => (l.includes("\t") ? l.split("\t") : l.includes(";") ? l.split(";") : l.includes("|") ? l.split("|") : [l]).map((c) => c.trim());
 
-            let cols = ["order_id", "client_name", "country", "status", "note"];
+            let cols = null;
             const head = split(lines[0]).map((c) => c.toLowerCase());
             const mapped = head.map((h) => Object.keys(ALIASES).find((k) => ALIASES[k].includes(h)) || null);
-            if (mapped.filter(Boolean).length >= 2) { cols = mapped; lines.shift(); }
+            if (mapped.filter(Boolean).length >= 2) { cols = mapped.map((k) => (k === "_skip" ? null : k)); lines.shift(); }
 
-            const out = [], warns = [];
+            const out = [];
             let skipped = 0;
-            lines.forEach((line, n) => {
+            lines.forEach((line) => {
                 const cells = split(line), o = {};
-                cols.forEach((k, i) => { if (k && cells[i] !== undefined) o[k] = cells[i]; });
+                (cols || (cells.length >= 5 ? LEGACY_COLS : COLS)).forEach((k, i) => { if (k && cells[i] !== undefined) o[k] = cells[i]; });
                 let number = (o.order_id || "").toUpperCase().replace(/\s+/g, "");
                 if (!number || !(o.client_name || "").trim()) { skipped++; return; }
                 const prefix = (number.match(/^([A-Z]{2,3})-/) || [])[1];
                 const country = ((o.country || "").toUpperCase() || prefix || this.defaultCountry);
                 if (!prefix) number = `${country}-${number}`;
-                const st = this.matchStatus(o.status);
-                if (st.warn) warns.push(`Строка ${n + 1}: статус «${o.status}» не узнали — поставили «${st.status}»`);
-                out.push({ order_id: number, client_name: o.client_name, country, status: st.status, note: o.note || "" });
+                out.push({ order_id: number, client_name: o.client_name, country, note: o.note || "" });
             });
-            this.warnings = warns;
+            this.warnings = [];
             if (!out.length) { toast("Не удалось разобрать ни одной строки — нужны номер и клиент", "error"); return; }
             this.addRows(out);
             this.pasteText = "";
             toast(`Добавлено ${out.length} ${plural(out.length, "строка", "строки", "строк")}` + (skipped ? `, пропущено ${skipped}` : ""));
-            if (warns.length) toast(`${warns.length} ${plural(warns.length, "замечание", "замечания", "замечаний")} по статусам`, "info");
         },
 
         // ---------- Импорт ----------
@@ -485,7 +454,7 @@ function importPage() {
             if (!ok) return;
             this.importing = true;
             try {
-                const orders = list.map(({ order_id, client_name, country, status, note }) => ({ order_id: order_id.trim(), client_name: client_name.trim(), country, status, note: note.trim() }));
+                const orders = list.map(({ order_id, client_name, country, note }) => ({ order_id: order_id.trim(), client_name: client_name.trim(), country, note: note.trim() }));
                 const d = await api("/admin/api/orders/bulk", { method: "POST", body: { orders, notify: this.notify } });
                 const failed = new Set((d.errorList || []).filter((e) => e.message !== "Заказ уже существует").map((e) => e.order_id));
                 const sentKeys = new Set(list.map((r) => r._key));

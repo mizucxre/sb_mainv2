@@ -37,11 +37,7 @@
                           x-show="filterCount" x-text="filterCount"></span>
                 </button>
             </div>
-            <div class="grid grid-cols-2 gap-3 md:!grid xl:!flex" x-show="showFilters" x-transition.opacity>
-                <select class="select xl:w-56" x-model="f.status" @change="reload()">
-                    <option value="">Все статусы</option>
-                    <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="s" :selected="s === f.status"></option></template>
-                </select>
+            <div class="grid gap-3 md:!grid xl:!flex" x-show="showFilters" x-transition.opacity>
                 <select class="select xl:w-44" x-model="f.note" @change="reload()">
                     <option value="">Все метки</option>
                     <template x-for="n in notes" :key="n"><option :value="n" x-text="n" :selected="n === f.note"></option></template>
@@ -67,12 +63,12 @@
             <table class="table">
                 <thead>
                     <tr>
-                        {% if can("orders.edit") or can("orders.delete") %}
+                        {% if can("orders.delete") %}
                         <th class="w-10"><input type="checkbox" class="checkbox" :checked="allSelected" @change="toggleAll($event.target.checked)" aria-label="Выбрать все"></th>
                         {% endif %}
                         <th>Заказ</th>
                         <th>Клиенты</th>
-                        <th>Статус</th>
+                        <th>Этапы</th>
                         <th>Обновлён</th>
                         <th class="w-28 text-right">Действия</th>
                     </tr>
@@ -83,7 +79,7 @@
                     </template>
                     <template x-for="o in orders" :key="o.order_id">
                         <tr :class="selected.includes(o.order_id) && 'is-selected'" class="cursor-pointer" @click="openDrawer(o.order_id)">
-                            {% if can("orders.edit") or can("orders.delete") %}
+                            {% if can("orders.delete") %}
                             <td @click.stop><input type="checkbox" class="checkbox" :value="o.order_id" x-model="selected" :aria-label="'Выбрать ' + o.order_id"></td>
                             {% endif %}
                             <td>
@@ -96,13 +92,13 @@
                                 </div>
                             </td>
                             <td class="max-w-[260px]"><div class="truncate text-ink-2" x-text="o.client_name" :title="o.client_name"></div></td>
-                            <td class="min-w-[220px]">
-                                <span :class="statusBadge(o.status)" x-text="o.status"></span>
-                                <div class="status-track mt-2 max-w-[200px]">
-                                    <template x-for="(s, i) in SB.statuses" :key="i">
-                                        <span :class="i <= statusInfo(o.status).index && (statusInfo(o.status).tone === 'success' ? 'done' : 'on')"></span>
+                            <td class="whitespace-nowrap">
+                                <div class="flex items-center gap-1.5" x-show="stageChips(o).length">
+                                    <template x-for="s in stageChips(o)" :key="s.id">
+                                        <span :class="stageBadge(s.id)" :title="`${s.title}: ${s.n}`"><span x-text="s.emoji"></span><span class="tabular" x-text="s.n"></span></span>
                                     </template>
                                 </div>
+                                <span class="text-xs text-ink-3" x-show="!stageChips(o).length">нет участников</span>
                             </td>
                             <td class="whitespace-nowrap text-ink-2"><span x-text="timeAgo(o.updated_at)" :title="fmtDateTime(o.updated_at)"></span></td>
                             <td class="text-right" @click.stop>
@@ -123,19 +119,22 @@
             <template x-if="loading && !orders.length"><div class="space-y-3 p-4"><template x-for="i in 5"><div class="skeleton h-16"></div></template></div></template>
             <template x-for="o in orders" :key="o.order_id">
                 <div class="list-row !items-stretch !gap-0 !px-0 !py-0" :class="selected.includes(o.order_id) && 'is-selected-row'">
-                    {% if can("orders.edit") or can("orders.delete") %}
+                    {% if can("orders.delete") %}
                     <label class="flex w-12 shrink-0 cursor-pointer items-start justify-center pt-4" @click.stop>
                         <input type="checkbox" class="checkbox !h-5 !w-5" :value="o.order_id" x-model="selected" :aria-label="'Выбрать ' + o.order_id">
                     </label>
                     {% endif %}
-                    <button class="min-w-0 flex-1 py-3.5 pr-4 text-left {{ '' if (can("orders.edit") or can("orders.delete")) else 'pl-4' }} active:bg-surface-2" @click="openDrawer(o.order_id)">
+                    <button class="min-w-0 flex-1 py-3.5 pr-4 text-left {{ '' if can("orders.delete") else 'pl-4' }} active:bg-surface-2" @click="openDrawer(o.order_id)">
                         <div class="flex items-center justify-between gap-2">
                             <span class="flex items-center gap-2"><span class="country-tag" :data-c="o.country" x-text="o.country"></span><span class="mono font-extrabold" x-text="o.order_id"></span></span>
                             <span class="text-xs text-ink-3" x-text="timeAgo(o.updated_at)"></span>
                         </div>
                         <div class="mt-0.5 truncate text-sm text-ink-2" x-text="o.client_name"></div>
                         <div class="mt-2 flex flex-wrap items-center gap-1.5">
-                            <span :class="statusBadge(o.status)" x-text="o.status"></span>
+                            <template x-for="s in stageChips(o)" :key="s.id">
+                                <span :class="stageBadge(s.id)" :title="`${s.title}: ${s.n}`"><span x-text="s.emoji"></span><span class="tabular" x-text="s.n"></span></span>
+                            </template>
+                            <span class="text-xs text-ink-3" x-show="!stageChips(o).length">нет участников</span>
                             <span class="badge badge-neutral" x-show="o.note" x-text="o.note"></span>
                         </div>
                     </button>
@@ -148,7 +147,7 @@
             <div class="empty-state">
                 <img src="/admin/static/img/jelly.webp" alt="">
                 <h3 x-text="activeFilters ? 'Ничего не нашлось' : 'Заказов пока нет'"></h3>
-                <p x-text="activeFilters ? 'Попробуйте изменить фильтры или поисковый запрос.' : 'Создайте первый заказ или загрузите их из Excel.'"></p>
+                <p x-text="activeFilters ? 'Попробуйте изменить фильтры или поисковый запрос.' : 'Разборы появятся сами из канала оплат t.me/seabluupay. Можно и вручную — создайте заказ или загрузите из Excel.'"></p>
                 <button class="btn-secondary mt-4" x-show="activeFilters" @click="resetFilters()">Сбросить фильтры</button>
             </div>
         </template>
@@ -178,13 +177,6 @@
                 <button class="btn-ghost btn-sm" @click="selected = []">Снять</button>
             </div>
             <div class="flex flex-1 flex-wrap gap-2 sm:justify-end">
-                {% if can("orders.edit") %}
-                <select class="select !min-h-[38px] flex-1 !py-1.5 !text-sm sm:max-w-[240px]" x-model="bulkStatus">
-                    <option value="">Сменить статус…</option>
-                    <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="s"></option></template>
-                </select>
-                <button class="btn-primary btn-sm" :disabled="!bulkStatus || busy" @click="bulkUpdateStatus()">Применить</button>
-                {% endif %}
                 {% if can("orders.delete") %}
                 <button class="btn-danger-soft btn-sm" :disabled="busy" @click="bulkDelete()"><i class="fa-solid fa-trash-can"></i>Удалить</button>
                 {% endif %}
@@ -212,18 +204,21 @@
                     <div class="space-y-5">
                         <div class="rounded-2xl bg-surface-2 p-4">
                             <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-extrabold uppercase tracking-wider text-ink-3">Статус</span>
-                                <span class="text-xs font-bold text-ink-3" x-text="`этап ${statusInfo(drawer.data.order.status).step} из ${SB.statuses.length}`"></span>
+                                <span class="text-xs font-extrabold uppercase tracking-wider text-ink-3">Этапы клиентов</span>
+                                <span class="text-xs font-bold text-ink-3" x-show="drawer.data.participants.length"
+                                      x-text="`${stageCount(drawer.data.participants, 'received')} из ${drawer.data.participants.length} получили`"></span>
                             </div>
-                            {% if can("orders.edit") %}
-                            <select class="select mt-2" :value="drawer.data.order.status" @change="quickStatus($event.target.value)">
-                                <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="s" :selected="s === drawer.data.order.status"></option></template>
-                            </select>
-                            <p class="hint">Подписчики получат уведомление в Telegram.</p>
-                            {% else %}
-                            <div class="mt-2"><span :class="statusBadge(drawer.data.order.status)" x-text="drawer.data.order.status"></span></div>
-                            {% endif %}
-                            <div class="progress mt-3"><span :style="`width: ${statusInfo(drawer.data.order.status).progress}%`"></span></div>
+                            <div class="mt-3 grid grid-cols-3 gap-2">
+                                <template x-for="s in SB.stages" :key="s.id">
+                                    <div class="rounded-xl bg-surface px-2 py-2 text-center">
+                                        <div class="text-lg font-extrabold tabular"><span x-text="s.emoji"></span> <span x-text="stageCount(drawer.data.participants, s.id)"></span></div>
+                                        <div class="text-xs font-bold text-ink-3" x-text="s.title"></div>
+                                    </div>
+                                </template>
+                            </div>
+                            <a :href="drawer.data.post_url" target="_blank" rel="noopener" class="btn-ghost btn-sm mt-3" x-show="drawer.data.post_url">
+                                <i class="fa-brands fa-telegram"></i>Пост в канале оплат
+                            </a>
                         </div>
 
                         <dl class="grid grid-cols-2 gap-3 text-sm">
@@ -243,6 +238,7 @@
                                     <div class="flex items-center gap-3 px-3 py-2.5">
                                         <span class="avatar h-8 w-8 text-xs" x-text="initials(p.username)"></span>
                                         <a :href="`https://t.me/${p.username}`" target="_blank" rel="noopener" class="flex-1 truncate font-bold hover:text-primary" x-text="'@' + p.username"></a>
+                                        <span :class="stageBadge(p.stage)" :title="stageInfo(p.stage).title" x-text="stageInfo(p.stage).emoji"></span>
                                         <button class="badge !px-3 !py-2" :class="p.paid ? 'badge-success' : 'badge-pink'"
                                                 {% if can("participants.edit") %}@click="togglePaid(p)"{% else %}disabled{% endif %}>
                                             <i class="fa-solid" :class="p.paid ? 'fa-check' : 'fa-clock'"></i>
@@ -272,9 +268,9 @@ function ordersPage() {
     const params = new URLSearchParams(location.search);
     return {
         orders: [], total: 0, limit: 50, offset: 0, loading: true, busy: false,
-        notes: [], selected: [], bulkStatus: "", showFilters: false,
+        notes: [], selected: [], showFilters: false,
         f: {
-            search: params.get("search") || "", status: params.get("status") || "",
+            search: params.get("search") || "",
             note: params.get("note") || "", country: params.get("country") || "",
         },
         countries: [
@@ -285,8 +281,15 @@ function ordersPage() {
         drawer: { open: false, id: "", data: null },
 
         get activeFilters() { return Object.values(this.f).some(Boolean); },
-        get filterCount() { return ["status", "note"].filter((k) => this.f[k]).length; },
+        get filterCount() { return ["note"].filter((k) => this.f[k]).length; },
         get allSelected() { return this.orders.length > 0 && this.orders.every((o) => this.selected.includes(o.order_id)); },
+
+        // «🛒 3 · 📦 1 · ✅ 2» — сколько клиентов разбора на каждом этапе (только ненулевые)
+        stageChips(o) {
+            const c = o.stages || {};
+            return SB.stages.map((s) => ({ ...stageInfo(s.id), n: c[s.id] || 0 })).filter((s) => s.n);
+        },
+        stageCount(list, id) { return (list || []).filter((p) => p.stage === id).length; },
 
         init() {
             this.debouncedReload = debounce(() => this.reload(), 350);
@@ -313,7 +316,7 @@ function ordersPage() {
         },
         reload() { this.offset = 0; this.selected = []; this.syncUrl(); this.load(); },
         page(dir) { this.offset = Math.max(0, this.offset + dir * this.limit); this.load(); window.scrollTo({ top: 0, behavior: "smooth" }); },
-        resetFilters() { this.f = { search: "", status: "", note: "", country: "" }; this.reload(); },
+        resetFilters() { this.f = { search: "", note: "", country: "" }; this.reload(); },
         toggleAll(on) {
             const ids = this.orders.map((o) => o.order_id);
             this.selected = on ? [...new Set([...this.selected, ...ids])] : this.selected.filter((id) => !ids.includes(id));
@@ -323,16 +326,6 @@ function ordersPage() {
             this.drawer = { open: true, id, data: null };
             try { this.drawer.data = await api(`/admin/api/orders/${encodeURIComponent(id)}`); }
             catch (e) { toastError(e); this.drawer.open = false; }
-        },
-        async quickStatus(status) {
-            const id = this.drawer.id;
-            try {
-                await api(`/admin/api/orders/${encodeURIComponent(id)}`, { method: "PUT", body: { status } });
-                this.drawer.data.order.status = status;
-                const row = this.orders.find((o) => o.order_id === id);
-                if (row) { row.status = status; row.updated_at = new Date().toISOString(); }
-                toast("Статус обновлён");
-            } catch (e) { toastError(e); }
         },
         async togglePaid(p) {
             try {
@@ -349,19 +342,6 @@ function ordersPage() {
                 this.selected = this.selected.filter((id) => id !== o.order_id);
                 this.load();
             } catch (e) { toastError(e); }
-        },
-        async bulkUpdateStatus() {
-            const n = this.selected.length;
-            const ok = await confirmAction({ title: `Сменить статус у ${n} ${plural(n, "заказа", "заказов", "заказов")}?`, message: `Новый статус: ${this.bulkStatus}. Подписчики получат уведомления.`, confirmText: "Сменить статус" });
-            if (!ok) return;
-            this.busy = true;
-            try {
-                const d = await api("/admin/api/orders/bulk-update-status", { method: "POST", body: { order_ids: this.selected, status: this.bulkStatus } });
-                toast(d.message);
-                this.bulkStatus = ""; this.selected = [];
-                this.load();
-            } catch (e) { toastError(e); }
-            finally { this.busy = false; }
         },
         async bulkDelete() {
             const n = this.selected.length;

@@ -15,8 +15,10 @@
                 <div class="min-w-0">
                     <h1 class="mono break-all !text-xl font-extrabold leading-tight sm:!text-2xl" x-text="order.order_id"></h1>
                     <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <span :class="statusBadge(order.status)" x-text="order.status"></span>
                         <span class="badge badge-neutral" x-show="order.note" x-text="order.note"></span>
+                        <a :href="postUrl" target="_blank" rel="noopener" class="badge badge-sea hover:text-primary" x-show="postUrl" x-cloak>
+                            <i class="fa-brands fa-telegram"></i>пост в канале оплат
+                        </a>
                     </div>
                 </div>
             </div>
@@ -34,16 +36,12 @@
             </div>
         </div>
 
-        <div class="mt-4">
+        <div class="mt-4" x-show="participants.length">
             <div class="mb-1.5 flex items-center justify-between text-xs font-bold text-ink-3">
-                <span x-text="`Этап ${Math.max(info.step, 0)} из ${SB.statuses.length}`"></span>
-                <span x-text="info.progress + '%'"></span>
+                <span x-text="`✅ Получили ${stageCount('received')} из ${participants.length}`"></span>
+                <span x-text="receivedPct + '%'"></span>
             </div>
-            <div class="status-track">
-                <template x-for="(s, i) in SB.statuses" :key="i">
-                    <span :class="i <= info.index && (info.tone === 'success' ? 'done' : 'on')"></span>
-                </template>
-            </div>
+            <div class="progress"><span :style="`width: ${receivedPct}%`"></span></div>
         </div>
 
         <dl class="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line pt-4 text-sm sm:grid-cols-4">
@@ -60,7 +58,7 @@
 
     <div class="grid gap-4 lg:grid-cols-5">
         {# ---------- Участники ---------- #}
-        <section class="card lg:col-span-3">
+        <section class="card min-w-0 lg:col-span-3">
             <div class="card-header">
                 <div>
                     <h2 class="card-title">Участники</h2>
@@ -92,12 +90,30 @@
 
             <ul class="border-t border-line/80" x-show="participants.length">
                 <template x-for="p in participants" :key="p.username">
-                    <li class="flex items-center gap-3 border-b border-line/70 px-4 py-2.5 last:border-b-0 sm:px-5">
-                        <span class="avatar h-9 w-9 text-xs" x-text="initials(p.username)"></span>
+                    <li class="flex items-start gap-3 border-b border-line/70 px-4 py-3 last:border-b-0 sm:px-5">
+                        <span class="avatar h-9 w-9 shrink-0 text-xs" x-text="initials(p.username)"></span>
                         <div class="min-w-0 flex-1">
-                            <a :href="`https://t.me/${p.username}`" target="_blank" rel="noopener"
-                               class="block truncate font-extrabold text-ink hover:text-primary" x-text="'@' + p.username"></a>
-                            <div class="text-xs text-ink-3" x-text="p.paid ? 'оплата отмечена ' + fmtDate(p.updated_at) : 'добавлен ' + fmtDate(p.created_at)"></div>
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <a :href="`https://t.me/${p.username}`" target="_blank" rel="noopener"
+                                   class="truncate font-extrabold text-ink hover:text-primary" x-text="'@' + p.username"></a>
+                                <span :class="stageBadge(p.stage)" x-show="p.stage" :title="'Этап: ' + stageInfo(p.stage).title">
+                                    <span x-text="stageInfo(p.stage).emoji"></span><span x-text="stageInfo(p.stage).title"></span>
+                                </span>
+                            </div>
+                            <div class="mt-0.5 break-words text-sm text-ink-2" x-show="summary(p)" x-text="summary(p)"></div>
+                            <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
+                                <span x-show="p.created_at" x-text="'добавлен ' + fmtDate(p.created_at)"></span>
+                                <a :href="`/admin/boxes/${p.box_id}`" class="font-bold text-primary hover:underline" x-show="p.box_id">
+                                    <i class="fa-solid fa-box"></i> <span x-text="p.box_title || 'Коробка'"></span><span x-show="p.box_item_status" x-text="' · доставка ' + boxPay(p.box_item_status)"></span>
+                                </a>
+                                <span x-show="p.received_at" x-text="'получил ' + fmtDate(p.received_at)"></span>
+                                {% if can("participants.edit") %}
+                                <button type="button" class="min-h-[32px] font-bold text-primary hover:underline" x-show="p.stage" :disabled="p._busy" @click="toggleReceived(p)">
+                                    <i class="fa-solid" :class="p._busy ? 'fa-spinner fa-spin' : (p.received_at ? 'fa-rotate-left' : 'fa-check')"></i>
+                                    <span x-text="p.received_at ? 'снять «получил»' : 'отметить «получил»'"></span>
+                                </button>
+                                {% endif %}
+                            </div>
                         </div>
                         {% if can("participants.edit") %}
                         <button class="btn-icon btn-ghost !h-[44px] !w-[44px] text-blush-ink" x-show="!p.paid" @click="openReminder([p.username])"
@@ -122,56 +138,40 @@
             <div class="empty-state !py-10" x-show="!participants.length" x-cloak>
                 <img src="/admin/static/img/jelly.webp" alt="">
                 <h3>Участников нет</h3>
-                <p>Участники появляются из @username в поле «Клиенты».{% if can("orders.edit") %} Добавьте их в заказ — они получат сообщение в Telegram.{% endif %}</p>
+                <p>Участники появляются из поста в канале оплат или из @username в поле «Клиенты».{% if can("orders.edit") %} Добавьте их в заказ — они получат сообщение в Telegram.{% endif %}</p>
                 {% if can("orders.edit") %}
                 <a :href="`/admin/orders/${encodeURIComponent(order.order_id)}/edit`" class="btn-secondary mt-4"><i class="fa-solid fa-user-plus"></i>Добавить участников</a>
                 {% endif %}
             </div>
         </section>
 
-        <div class="space-y-4 lg:col-span-2">
-            {# ---------- Путь заказа / смена статуса ---------- #}
+        <div class="min-w-0 space-y-4 lg:col-span-2">
+            {# ---------- Этапы клиентов ---------- #}
             <section class="card">
                 <div class="card-header">
                     <div>
-                        <h2 class="card-title">Путь заказа</h2>
-                        {% if can("orders.edit") %}<p class="text-xs text-ink-3">Нажмите на этап, чтобы сменить статус</p>{% endif %}
+                        <h2 class="card-title">Этапы клиентов</h2>
+                        <p class="text-xs text-ink-3">У каждого участника свой этап</p>
                     </div>
-                    {% if can("orders.edit") %}
-                    <button class="btn-primary btn-sm min-h-[44px]" x-show="nextStatus" :disabled="statusBusy" @click="setStatus(nextStatus)" title="Перевести на следующий этап">
-                        Дальше<i class="fa-solid fa-arrow-right text-xs"></i>
-                    </button>
-                    {% endif %}
                 </div>
                 <ol class="px-3 py-3">
-                    <template x-for="(s, i) in SB.statuses" :key="s">
-                        <li class="relative">
-                            <span class="absolute left-[25px] top-9 h-[calc(100%-24px)] w-0.5 rounded-full"
-                                  x-show="i < SB.statuses.length - 1" :class="i < info.index ? 'bg-ocean-400' : 'bg-line'"></span>
-                            <button type="button" class="relative flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition"
-                                    :class="i === info.index ? 'bg-primary-soft' : '{% if can("orders.edit") %}hover:bg-surface-2{% endif %}'"
-                                    {% if can("orders.edit") %}@click="i !== info.index && setStatus(s)" :disabled="statusBusy"{% else %}disabled{% endif %}>
-                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-xs font-black"
-                                      :class="i < info.index ? 'border-ocean-400 bg-ocean-400 text-white'
-                                            : i === info.index ? (info.tone === 'success' ? 'border-mint bg-mint text-white' : 'border-ocean-600 bg-surface text-primary')
-                                            : 'border-line bg-surface text-ink-3'">
-                                    <template x-if="i < info.index"><i class="fa-solid fa-check"></i></template>
-                                    <template x-if="i >= info.index"><span x-text="i + 1"></span></template>
-                                </span>
-                                <span class="min-w-0 flex-1 text-sm"
-                                      :class="i === info.index ? 'font-extrabold text-ink' : i < info.index ? 'font-bold text-ink-2' : 'font-semibold text-ink-3'">
-                                    <span x-text="statusInfo(s).emoji" class="mr-1"></span><span x-text="statusInfo(s).short"></span>
-                                </span>
-                                <span class="badge badge-info shrink-0" x-show="i === info.index">сейчас</span>
-                            </button>
+                    <template x-for="(s, i) in SB.stages" :key="s.id">
+                        <li class="flex items-center gap-3 rounded-xl px-2 py-2">
+                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-base" x-text="s.emoji"></span>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm font-extrabold text-ink" x-text="s.title"></div>
+                                <div class="text-xs text-ink-3" x-text="stageHint[s.id] || ''"></div>
+                            </div>
+                            <span class="tabular" :class="stageBadge(s.id)" x-text="stageCount(s.id)"></span>
                         </li>
                     </template>
                 </ol>
-                {% if can("orders.edit") %}
-                <p class="border-t border-line/80 px-4 py-3 text-xs text-ink-3 sm:px-5">
-                    <i class="fa-solid fa-bell text-[10px]"></i> При смене статуса подписчики получат уведомление в Telegram.
-                </p>
-                {% endif %}
+                <div class="border-t border-line/80 px-4 py-3 sm:px-5" x-show="postUrl" x-cloak>
+                    <a :href="postUrl" target="_blank" rel="noopener" class="btn-secondary min-h-[44px] w-full">
+                        <i class="fa-brands fa-telegram"></i>Открыть пост в канале оплат
+                    </a>
+                    <p class="hint text-center" x-show="postAt" x-text="'Опубликован ' + fmtDateTime(postAt)"></p>
+                </div>
             </section>
 
             {# ---------- Подписчики ---------- #}
@@ -179,7 +179,7 @@
                 <div class="card-header">
                     <div>
                         <h2 class="card-title">Подписчики</h2>
-                        <p class="text-xs text-ink-3">Получают уведомления о статусе</p>
+                        <p class="text-xs text-ink-3">Подписались на заказ в боте</p>
                     </div>
                     <span class="badge badge-sea tabular" x-text="loaded ? subscribers : '…'"></span>
                 </div>
@@ -194,9 +194,7 @@
                     </template>
                     <p class="mt-2 text-xs text-ink-3" x-show="loaded && subscribers > subscribersList.length"
                        x-text="`Ещё ${subscribers - subscribersList.length} — без сохранённого адреса, username неизвестен`"></p>
-                    <p class="text-sm text-ink-3" x-show="loaded && !subscribers">
-                        Пока никто не подписан. Участники могут подписаться кнопкой в сообщении от бота.
-                    </p>
+                    <p class="text-sm text-ink-3" x-show="loaded && !subscribers">Пока никто не подписан.</p>
                 </div>
             </section>
         </div>
@@ -252,21 +250,42 @@
 
 {% block scripts %}
 <script>
-const ORDER_INITIAL = {{ order.model_dump(mode="json") | tojson }};
+const ORDER_INITIAL = {{ order.model_dump(mode="json", exclude={"status": true}) | tojson }};
 const PARTICIPANTS_INITIAL = [{% for p in participants %}{{ p.model_dump(mode="json") | tojson }}{{ "," if not loop.last }}{% endfor %}];
 
 function orderView() {
+    const BOX_PAY = { unpaid: "не оплачена", claimed: "на проверке", paid: "оплачена" };
+    const CURRENCY = { KZT: "₸", RUB: "₽" };
     return {
         order: ORDER_INITIAL,
         participants: PARTICIPANTS_INITIAL.map((p) => ({ ...p, _busy: false })),
         subscribers: 0, subscribersList: [], groups: [],
-        loaded: false, statusBusy: false,
+        postUrl: null, postAt: null,
+        loaded: false,
         reminder: { open: false, usernames: [], message: "", sending: false },
+        stageHint: {
+            bought: "ник есть в посте канала оплат",
+            box: "разбор в опубликованной коробке",
+            received: "клиент отметил в мини-аппе",
+        },
 
-        get info() { return statusInfo(this.order.status); },
-        get nextStatus() { const i = this.info.index; return i >= 0 && i < SB.statuses.length - 1 ? SB.statuses[i + 1] : null; },
         get paidCount() { return this.participants.filter((p) => p.paid).length; },
         get unpaid() { return this.participants.filter((p) => !p.paid); },
+        get receivedPct() {
+            const n = this.participants.length;
+            return n ? Math.round(this.stageCount("received") / n * 100) : 0;
+        },
+        stageCount(id) { return this.participants.filter((p) => p.stage === id).length; },
+        money(amount) {
+            return Object.entries(amount || {}).filter(([, v]) => v)
+                .map(([c, v]) => `${Number(v).toLocaleString("ru-RU")} ${CURRENCY[c] || c}`).join(" + ");
+        },
+        // что взял клиент: строка из поста, иначе количество и сумма
+        summary(p) {
+            if (p.line) return p.line;
+            return [p.qty > 1 ? `${p.qty} шт` : "", this.money(p.amount)].filter(Boolean).join(" · ");
+        },
+        boxPay(s) { return BOX_PAY[s] || s; },
 
         init() { this.load(); },
         async load() {
@@ -277,25 +296,10 @@ function orderView() {
                 this.subscribers = d.subscribers || 0;
                 this.subscribersList = d.subscribers_list || [];
                 this.groups = d.groups || [];
+                this.postUrl = d.post_url || null;
+                this.postAt = d.post_at || null;
                 this.loaded = true;
             } catch (e) { toastError(e); }
-        },
-
-        async setStatus(status) {
-            const ok = await confirmAction({
-                title: "Сменить статус?",
-                message: `Новый статус: «${status}». ${this.subscribers ? `${this.subscribers} ${plural(this.subscribers, "подписчик получит", "подписчика получат", "подписчиков получат")} уведомление.` : "Подписчиков пока нет."}`,
-                confirmText: "Сменить",
-            });
-            if (!ok) return;
-            this.statusBusy = true;
-            try {
-                await api(`/admin/api/orders/${encodeURIComponent(this.order.order_id)}`, { method: "PUT", body: { status } });
-                this.order.status = status;
-                this.order.updated_at = new Date().toISOString();
-                toast("Статус обновлён");
-            } catch (e) { toastError(e); }
-            finally { this.statusBusy = false; }
         },
 
         async togglePaid(p) {
@@ -309,12 +313,24 @@ function orderView() {
             finally { p._busy = false; }
         },
 
+        async toggleReceived(p) {
+            p._busy = true;
+            try {
+                const d = await api(
+                    `/admin/api/orders/${encodeURIComponent(this.order.order_id)}/participants/${encodeURIComponent(p.username)}/received`,
+                    { method: "PUT", body: { received: !p.received_at } });
+                if (d.participant) Object.assign(p, d.participant);
+                else p.received_at = d.received ? new Date().toISOString() : null;
+                toast(d.message || "Готово");
+            } catch (e) { toastError(e); }
+            finally { p._busy = false; }
+        },
+
         openReminder(usernames) {
             if (!usernames.length) return;
             this.reminder.usernames = [...usernames];
             this.reminder.message =
-                `Здравствуйте! 🫧\n\nНапоминаем об оплате заказа ${this.order.order_id}` +
-                ` (сейчас: ${statusInfo(this.order.status).short}).\n\n` +
+                `Здравствуйте! 🫧\n\nНапоминаем об оплате разбора ${this.order.order_id}.\n\n` +
                 `Если вы уже оплатили — просто пришлите, пожалуйста, чек, и мы всё отметим. Спасибо! 💙\nSEABLUU`;
             this.reminder.open = true;
         },
@@ -335,8 +351,9 @@ function orderView() {
 
         exportCsv() {
             const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-            const rows = [["Заказ", "Username", "Оплачено", "Обновлён"]].concat(
-                this.participants.map((p) => [this.order.order_id, "@" + p.username, p.paid ? "да" : "нет", fmtDateTime(p.updated_at)]));
+            const rows = [["Заказ", "Username", "Этап", "Оплачено", "Что взял", "Коробка", "Добавлен"]].concat(
+                this.participants.map((p) => [this.order.order_id, "@" + p.username, stageInfo(p.stage).title, p.paid ? "да" : "нет",
+                                              this.summary(p), p.box_title || "", fmtDateTime(p.created_at)]));
             const csv = "﻿" + rows.map((r) => r.map(esc).join(";")).join("\r\n");
             const a = document.createElement("a");
             a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));

@@ -47,33 +47,36 @@
     </section>
 
     <div class="grid gap-4 xl:grid-cols-5">
-        {# ---------- Путь заказов по статусам ---------- #}
+        {# ---------- Этапы клиентов в разборах ---------- #}
         <section class="card xl:col-span-3">
             <div class="card-header">
                 <div>
-                    <h2 class="card-title">Где сейчас заказы</h2>
-                    <p class="text-xs text-ink-3">Количество заказов на каждом этапе доставки</p>
+                    <h2 class="card-title">Где сейчас клиенты</h2>
+                    <p class="text-xs text-ink-3" x-text="data ? `${stageTotal} ${plural(stageTotal, 'клиент', 'клиента', 'клиентов')} в разборах — у каждого свой этап` : 'Этапы клиентов в разборах'"></p>
                 </div>
-                {% if can("orders.view") %}<a href="/admin/orders" class="btn-ghost btn-sm">Все заказы<i class="fa-solid fa-arrow-right text-xs"></i></a>{% endif %}
+                {% if can("participants.view") %}<a href="/admin/participants" class="btn-ghost btn-sm">Все участники<i class="fa-solid fa-arrow-right text-xs"></i></a>{% endif %}
             </div>
             <div class="card-pad space-y-2.5">
                 <template x-if="!data">
-                    <div class="space-y-3"><template x-for="i in 6"><div class="skeleton h-7"></div></template></div>
+                    <div class="space-y-3"><template x-for="i in 3"><div class="skeleton h-12"></div></template></div>
                 </template>
-                <template x-for="(st, i) in SB.statuses" :key="st">
-                    <a :href="'/admin/orders?status=' + encodeURIComponent(st)" x-show="data"
-                       class="group flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-2">
-                        <span class="w-6 text-center text-base" x-text="statusInfo(st).emoji"></span>
+                <template x-for="s in SB.stages" :key="s.id">
+                    <a {% if can("participants.view") %}:href="'/admin/participants?stage=' + s.id"{% endif %} x-show="data"
+                       class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">
+                        <span class="w-6 text-center text-base" x-text="s.emoji"></span>
                         <div class="min-w-0 flex-1">
                             <div class="flex items-center justify-between gap-2">
-                                <span class="truncate text-[13px] font-bold text-ink-2 group-hover:text-ink" x-text="statusInfo(st).short"></span>
-                                <span class="text-sm font-extrabold tabular text-ink" x-text="count(st)"></span>
+                                <span class="truncate text-[13px] font-bold text-ink-2 group-hover:text-ink" x-text="s.title"></span>
+                                <span class="shrink-0 text-sm font-extrabold tabular text-ink">
+                                    <span x-text="stageCount(s.id)"></span>
+                                    <span class="ml-1 text-xs font-bold text-ink-3" x-text="stagePct(s.id) + '%'"></span>
+                                </span>
                             </div>
                             <div class="mt-1 h-2 overflow-hidden rounded-full bg-surface-3">
-                                <div class="h-full rounded-full transition-all duration-700"
-                                     :class="i === SB.statuses.length - 1 ? 'bg-mint' : 'bg-gradient-to-r from-aqua to-ocean-500'"
-                                     :style="`width: ${barWidth(st)}%`"></div>
+                                <div class="h-full rounded-full transition-all duration-700" :class="STAGE_BAR[s.id]"
+                                     :style="`width: ${barWidth(s.id)}%`"></div>
                             </div>
+                            <div class="mt-1 truncate text-xs font-semibold text-ink-3" x-text="STAGE_HINT[s.id]"></div>
                         </div>
                     </a>
                 </template>
@@ -142,7 +145,7 @@
         <div class="card-header">
             <div>
                 <h2 class="card-title">Недавно обновлённые заказы</h2>
-                <p class="text-xs text-ink-3">Последние изменения статусов и данных</p>
+                <p class="text-xs text-ink-3">Последние изменения и этапы клиентов</p>
             </div>
             <a href="/admin/orders" class="btn-ghost btn-sm">Открыть список<i class="fa-solid fa-arrow-right text-xs"></i></a>
         </div>
@@ -158,7 +161,13 @@
                         </div>
                         <div class="truncate text-xs font-semibold text-ink-3" x-text="o.client_name"></div>
                     </div>
-                    <span :class="statusBadge(o.status)" class="hidden md:inline-flex" x-text="o.status"></span>
+                    <span class="hidden shrink-0 items-center gap-1.5 md:inline-flex" x-show="o.stages && o.stages.total">
+                        <template x-for="s in SB.stages" :key="s.id">
+                            <span :class="stageBadge(s.id)" x-show="o.stages[s.id]" :title="s.title">
+                                <span x-text="s.emoji"></span><span class="tabular" x-text="o.stages[s.id]"></span>
+                            </span>
+                        </template>
+                    </span>
                     <span class="text-xs font-semibold text-ink-3 whitespace-nowrap" x-text="timeAgo(o.updated_at)"></span>
                 </a>
             </template>
@@ -186,19 +195,19 @@ function dashboard() {
                 { label: "В работе", value: d.active_orders, hint: `из ${d.total_orders ?? "—"} заказов`, icon: "fa-box-open", iconClass: "bg-primary-soft text-primary", href: "/admin/orders" },
                 { label: "За 7 дней", value: d.orders_last_7_days, hint: "новых заказов", icon: "fa-bolt", iconClass: "bg-star-soft text-star-ink", href: "/admin/orders" },
                 { label: "Ждут оплаты", value: d.payment_stats?.unpaid, hint: "участников разборов", icon: "fa-hourglass-half", iconClass: "bg-blush-soft text-blush-ink", href: "/admin/participants?paid=false" },
-                { label: "Клиенты", value: d.total_clients, hint: `${d.total_subscriptions ?? "—"} подписок на статусы`, icon: "fa-heart", iconClass: "bg-aqua-soft text-aqua-ink", href: "/admin/addresses" },
+                { label: "Клиенты", value: d.total_clients, hint: `${d.bot_users ?? "—"} запускали бота`, icon: "fa-heart", iconClass: "bg-aqua-soft text-aqua-ink", href: "/admin/addresses" },
             ];
         },
         get paidPercent() {
             const p = this.data?.payment_stats;
             return p && p.total ? Math.round((p.paid / p.total) * 100) : 0;
         },
-        count(st) { return this.data?.status_stats?.[st] || 0; },
-        barWidth(st) {
-            const max = Math.max(1, ...Object.values(this.data?.status_stats || { a: 1 }));
-            const n = this.count(st);
-            return n ? Math.max(3, Math.round((n / max) * 100)) : 0;
-        },
+        STAGE_BAR: { bought: "bg-gradient-to-r from-aqua to-ocean-500", box: "bg-star", received: "bg-mint" },
+        STAGE_HINT: { bought: "ник есть в посте канала оплат", box: "разбор в опубликованной коробке", received: "клиент отметил в приложении" },
+        stageCount(id) { return this.data?.stage_stats?.[id] || 0; },
+        get stageTotal() { return SB.stages.reduce((sum, s) => sum + this.stageCount(s.id), 0); },
+        stagePct(id) { return this.stageTotal ? Math.round((this.stageCount(id) / this.stageTotal) * 100) : 0; },
+        barWidth(id) { return this.stageCount(id) ? Math.max(3, this.stagePct(id)) : 0; },
         async load() {
             try { this.data = await api("/admin/api/dashboard"); }
             catch (e) { toastError(e); }

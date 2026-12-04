@@ -284,6 +284,32 @@ class Database:
                 )
             ''')
 
+            # ---- Три этапа у клиента вместо статусов разбора (новые колонки и таблицы) ----
+            # выкуплен — участник появился в посте t.me/seabluupay; оплата коробки — разбор в
+            # опубликованной коробке; получил — клиент отметил сам (received_at)
+            await conn.execute('ALTER TABLE participants ADD COLUMN IF NOT EXISTS received_at TIMESTAMPTZ')
+            await conn.execute('ALTER TABLE participants ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ')
+            await conn.execute('ALTER TABLE participants ADD COLUMN IF NOT EXISTS amount JSONB')
+            await conn.execute('ALTER TABLE participants ADD COLUMN IF NOT EXISTS line TEXT')
+            await conn.execute("ALTER TABLE tg_pay_posts ADD COLUMN IF NOT EXISTS photos JSONB NOT NULL DEFAULT '[]'")
+            await conn.execute('ALTER TABLE tg_pay_posts ADD COLUMN IF NOT EXISTS text TEXT')
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS tg_users (
+                    user_id BIGINT PRIMARY KEY,
+                    username VARCHAR(100),
+                    first_name TEXT,
+                    last_seen TIMESTAMPTZ DEFAULT NOW()
+                )
+            ''')
+            await conn.execute('CREATE INDEX IF NOT EXISTS idx_tg_users_username ON tg_users(lower(username))')
+            await conn.execute('''
+                CREATE TABLE IF NOT EXISTS app_migrations (
+                    name VARCHAR(100) PRIMARY KEY,
+                    applied_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            ''')
+            await self._migrate_stages_v1(conn)
+
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_box ON box_items(box_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_items_username ON box_items(lower(username))')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_box_events_box ON box_events(box_id, created_at)')
@@ -300,6 +326,29 @@ class Database:
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_admin_users_role_id ON admin_users(role_id)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_roles_name ON roles(name)')
             await conn.execute('CREATE INDEX IF NOT EXISTS idx_groups_created_at ON groups(created_at)')
+
+    async def _migrate_stages_v1(self, conn):
+        """Один раз при переходе на три этапа: перенос «получен заказчиком» в «получил»,
+        старые участники считаются уже уведомлёнными (не рассылаем по архиву),
+        известные Telegram ID клиентов — в tg_users для уведомлений."""
+        if await conn.fetchval("SELECT 1 FROM app_migrations WHERE name = 'stages_v1'"):
+            return
+        async with conn.transaction():
+            await conn.execute("""
+                UPDATE participants p SET received_at = COALESCE(o.updated_at, NOW())
+                FROM orders o
+                WHERE o.order_id = p.order_id AND o.status = '✅ получен заказчиком' AND p.received_at IS NULL""")
+            await conn.execute("UPDATE participants SET notified_at = NOW() WHERE notified_at IS NULL")
+            await conn.execute("""
+                INSERT INTO tg_users (user_id, username, last_seen)
+                SELECT DISTINCT ON (user_id) user_id, lower(username), updated_at FROM (
+                    SELECT user_id, username, updated_at FROM addresses WHERE user_id IS NOT NULL AND username <> ''
+                    UNION ALL
+                    SELECT user_id, username, updated_at FROM box_items WHERE user_id IS NOT NULL AND username IS NOT NULL
+                ) s ORDER BY user_id, updated_at DESC
+                ON CONFLICT (user_id) DO NOTHING""")
+            await conn.execute("INSERT INTO app_migrations (name) VALUES ('stages_v1')")
+
 
 # Глобальный экземпляр базы данных
 db = Database()

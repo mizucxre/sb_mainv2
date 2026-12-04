@@ -28,7 +28,7 @@
     <link href="/admin/static/css/app.css?v={{ asset_version }}" rel="stylesheet">
     <script>
         window.SB = {
-            statuses: {{ statuses | tojson }},
+            stages: {{ STAGES | tojson }},
             user: {% if current_admin %}{{ {
                 "username": current_admin.username,
                 "role": current_admin.role,
@@ -48,7 +48,7 @@
     {"key": "dashboard", "href": "/admin/", "icon": "fa-house", "label": "Главная", "perm": None},
     {"key": "orders", "href": "/admin/orders", "icon": "fa-box", "label": "Заказы", "perm": "orders.view"},
     {"key": "boxes", "href": "/admin/boxes", "icon": "fa-truck-fast", "label": "Коробки", "perm": "orders.view"},
-    {"key": "sync", "href": "/admin/sync", "icon": "fa-arrows-rotate", "label": "Из каналов", "perm": "orders.view"},
+    {"key": "sync", "href": "/admin/sync", "icon": "fa-receipt", "label": "Канал оплат", "perm": "orders.view"},
     {"key": "participants", "href": "/admin/participants", "icon": "fa-user-group", "label": "Участники", "perm": "participants.view"},
     {"key": "addresses", "href": "/admin/addresses", "icon": "fa-location-dot", "label": "Адреса", "perm": "addresses.view"},
     {"section": "Общение"},

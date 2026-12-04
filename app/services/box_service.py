@@ -286,7 +286,7 @@ class BoxService:
         params.append(limit)
         async with db.pool.acquire() as conn:
             rows = await conn.fetch(
-                f"""SELECT o.order_id, o.country, o.status, o.note, o.updated_at,
+                f"""SELECT o.order_id, o.country, o.note, o.updated_at,
                            (SELECT COUNT(*) FROM participants p WHERE p.order_id = o.order_id) AS people
                     FROM orders o WHERE {' AND '.join(where)}
                     ORDER BY o.updated_at DESC NULLS LAST LIMIT ${len(params)}""", *params)

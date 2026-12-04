@@ -21,7 +21,7 @@ npm run watch:css     # во время разработки
 | --- | --- |
 | `app/static/css/app.src.css` | токены цветов (CSS-переменные), компоненты `.btn`, `.card`, `.input`, … |
 | `tailwind.config.js` | Tailwind-цвета ссылаются на переменные → темы переключаются сами |
-| `app/static/js/app.js` | `api()`, `toast()`, `confirmAction()`, `can()`, форматтеры, `statusInfo()` |
+| `app/static/js/app.js` | `api()`, `toast()`, `confirmAction()`, `can()`, форматтеры, `stageInfo()` / `stageBadge()` |
 | `app/templates/base.html` | каркас: сайдбар, топбар, мобильная навигация, тосты, диалог подтверждения |
 | `app/templates/orders.html` | эталонная страница: фильтры, таблица + мобильные карточки, пагинация, массовые действия, выезжающая панель |
 | `app/templates/dashboard.html` | эталон карточек/метрик |
@@ -51,7 +51,7 @@ npm run watch:css     # во время разработки
 - Пустое состояние: `.empty-state` с `<img src="/admin/static/img/jelly.webp">`, `<h3>`, `<p>`.
 - Загрузка: `.skeleton`. Прогресс: `.progress > span[style=width]`.
 - Аватар: `.avatar` (инициалы или `<img>`), страна заказа: `.country-tag[data-c="KR"]`.
-- Статус заказа: `:class="statusBadge(s)"`, шкала `.status-track` (см. orders.html).
+- Этап клиента в разборе (выкуплен / оплата коробки / получил): `:class="stageBadge(id)"`, `stageInfo(id).emoji/.title`. Статусов разборов больше нет — см. `app/services/razbor.py`.
 - Иконки — Font Awesome 6 (`fa-solid fa-…`).
 
 ## JS (app.js)
@@ -61,7 +61,7 @@ const data = await api("/admin/api/...", { method: "POST", body: {...} }); // б
 toast("Сохранено"); toast("Ошибка", "error"); toastError(e);
 if (await confirmAction({ title, message, confirmText, danger: true })) { ... }
 can("orders.edit"); fmtDate(iso); fmtDateTime(iso); timeAgo(iso); plural(n, "заказ", "заказа", "заказов");
-statusInfo(status) // {index, step, total, tone, progress, emoji, short}
+stageInfo(id) // {id, emoji, title, tone}; stageBadge(id) → классы бейджа
 download("/admin/api/.../export") // скачивание файла
 ```
 

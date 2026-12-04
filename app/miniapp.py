@@ -1,6 +1,7 @@
 """Мини-апп SEABLUU в Telegram (/app).
 
-Клиент: свои разборы со статусами, подписки, коробки к оплате с чеком прямо из приложения, адрес.
+Клиент: свои разборы из канала оплат с фото и тремя этапами (выкуплен → оплата коробки → получил),
+коробки к оплате с чеком прямо из приложения, адрес.
 Админ (привязал Telegram на сайте): вход в мобильную админку без пароля.
 
 Каждый запрос API несёт заголовок X-Telegram-Init-Data — подписанные Telegram данные;
@@ -11,18 +12,16 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.admin.core import ASSET_VERSION, is_https, templates, to_jsonable
-from app.config import STATUSES
 from app.database import db
 from app.models import Address
-from app.services import media, tg_auth
+from app.services import media, razbor, tg_auth
 from app.services.box_notify import bot_link, bot_username, fmt_deadline, proof_caption, public_url
 from app.services.box_service import BoxService, norm_username
-from app.services.order_service import OrderService
-from app.services.user_service import AddressService, SubscriptionService
-from app.utils.validators import extract_order_id, normalize_phone, validate_postcode
+from app.services.user_service import AddressService
+from app.utils.validators import normalize_phone, validate_postcode
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -34,7 +33,7 @@ PROOF_TYPES = media.BROWSER_IMAGES | {"application/pdf"}
 @router.get("/app", response_class=HTMLResponse)
 async def miniapp_page(request: Request):
     return templates.TemplateResponse("miniapp/index.html", {
-        "request": request, "asset_version": ASSET_VERSION, "statuses": STATUSES, "bot_username": bot_username(),
+        "request": request, "asset_version": ASSET_VERSION, "stages": razbor.STAGES, "bot_username": bot_username(),
     })
 
 
@@ -64,24 +63,6 @@ def _need_username(user: dict):
 
 # --- разборы -----------------------------------------------------------------------
 
-async def _my_orders(user: dict) -> list:
-    async with db.pool.acquire() as conn:
-        rows = await conn.fetch(
-            """SELECT o.order_id, o.status, o.country, o.updated_at, p.paid, p.qty, TRUE AS mine,
-                      EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = $2 AND s.order_id = o.order_id) AS subscribed
-               FROM participants p JOIN orders o ON o.order_id = p.order_id
-               WHERE $1 <> '' AND lower(p.username) = $1
-               UNION ALL
-               SELECT o.order_id, o.status, o.country, o.updated_at, NULL, NULL, FALSE, TRUE
-               FROM subscriptions s JOIN orders o ON o.order_id = s.order_id
-               WHERE s.user_id = $2 AND NOT EXISTS (
-                   SELECT 1 FROM participants p2 WHERE p2.order_id = o.order_id AND $1 <> '' AND lower(p2.username) = $1)
-               ORDER BY updated_at DESC NULLS LAST
-               LIMIT 200""",
-            user["username"], user["id"])
-    return [dict(r) for r in rows]
-
-
 def _unpaid_total(items: list) -> dict:
     out = {}
     for it in items:
@@ -106,41 +87,41 @@ async def _my_boxes(user: dict) -> list:
 async def me(user: dict = Depends(tg_user)):
     addr = await AddressService.list_addresses(user["id"])
     admin = await tg_auth.admin_for_telegram(user["id"])
+    try:
+        await razbor.track_user(user["id"], user["username"], user["first_name"])
+    except Exception as e:
+        logger.warning(f"track_user failed: {e}")
     return to_jsonable({
         "user": user,
-        "orders": await _my_orders(user),
+        "razbors": await razbor.client_razbors(user["username"]),
         "boxes": await _my_boxes(user),
         "address": addr[0].model_dump() if addr else None,
         "is_admin": bool(admin),
     })
 
 
-@router.get("/app/api/order")
-async def find_order(q: str, user: dict = Depends(tg_user)):
-    order = None
-    for candidate in dict.fromkeys(filter(None, (q.strip().upper()[:50], extract_order_id(q)))):
-        order = await OrderService.get_order(candidate)
-        if order:
-            break
-    if not order:
-        raise HTTPException(404, "Такой разбор не найден. Номер пишется так: KR-2563 или CN-1200")
-    return to_jsonable({
-        "order_id": order.order_id, "status": order.status, "country": order.country, "updated_at": order.updated_at,
-        "subscribed": await SubscriptionService.is_subscribed(user["id"], order.order_id),
-    })
-
-
-@router.post("/app/api/subscribe")
-async def subscribe(request: Request, user: dict = Depends(tg_user)):
+@router.post("/app/api/received")
+async def mark_received(request: Request, user: dict = Depends(tg_user)):
+    """Клиент сам отмечает «получил» (и может снять отметку)."""
+    _need_username(user)
     data = await _json(request)
-    order_id = str(data.get("order_id") or "")
-    if not await OrderService.get_order(order_id):
-        raise HTTPException(404, "Разбор не найден")
-    if data.get("on"):
-        await SubscriptionService.subscribe(user["id"], order_id)
-    else:
-        await SubscriptionService.unsubscribe(user["id"], order_id)
-    return {"success": True, "subscribed": bool(data.get("on"))}
+    order_id = str(data.get("order_id") or "")[:50]
+    if not await razbor.set_received(order_id, user["username"], bool(data.get("received"))):
+        raise HTTPException(404, "Этого разбора нет среди ваших")
+    return {"success": True, "received": bool(data.get("received"))}
+
+
+@router.get("/app/photo/{message_id}/{index}")
+async def post_photo(message_id: int, index: int = 0):
+    """Фото поста из публичного канала оплат (без входа: <img> не умеет слать заголовки)."""
+    if not 0 <= index < 10:
+        raise HTTPException(404, "Нет фото")
+    data = await razbor.post_photo(message_id, index)
+    if not data:
+        raise HTTPException(404, "Фото недоступно")
+    small = media.thumbnail(f"pay:{message_id}:{index}", data, side=900)
+    return Response(content=small or data, media_type="image/jpeg" if small else (media.sniff(data) or "image/jpeg"),
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 # --- коробки -----------------------------------------------------------------------

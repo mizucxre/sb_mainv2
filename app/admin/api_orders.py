@@ -1,4 +1,9 @@
-"""API заказов, групп и импорта."""
+"""API заказов (разборов) и импорта.
+
+Статусов разбора больше нет: у каждого клиента в разборе свой этап (🛒 выкуплен → 📦 оплата коробки →
+✅ получил), см. app/services/razbor.py. Колонка orders.status осталась в БД (NOT NULL) — при создании
+пишем туда razbor.LEGACY_STATUS, больше нигде её не читаем и не меняем.
+"""
 import io
 import logging
 import re
@@ -7,14 +12,15 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from app.config import STATUSES
 from app.database import db
 from app.models import Order
+from app.services import razbor
 from app.services.notify import notify_order_created, run_in_background
 from app.services.order_service import OrderService, ParticipantService
+from app.services.tg_payments import PAY_CHAT
 from app.utils.validators import extract_usernames
 
-from .core import get_current_admin, require, require_any, to_jsonable
+from .core import require, to_jsonable
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -32,22 +38,42 @@ async def _json(request: Request) -> dict:
     return data
 
 
-def _match_status(value: str) -> Optional[str]:
-    """Найти статус из списка: точное совпадение или без учёта регистра/эмодзи."""
-    if not value:
-        return None
-    value = str(value).strip()
-    if value in STATUSES:
-        return value
+def _order_json(order: Order) -> dict:
+    """Заказ для админки — без устаревшего поля статуса."""
+    data = to_jsonable(order)
+    data.pop("status", None)
+    return data
 
-    def norm(s):
-        return re.sub(r"[^\w\s()]", "", s, flags=re.UNICODE).strip().lower()
 
-    target = norm(value)
-    for status in STATUSES:
-        if norm(status) == target:
-            return status
-    return None
+def _new_order(clean: dict) -> Order:
+    return Order(status=razbor.LEGACY_STATUS, note=clean.get("note", ""),
+                 **{k: v for k, v in clean.items() if k != "note"})
+
+
+def _empty_stages() -> dict:
+    return {**{s: 0 for s in razbor.STAGE_IDS}, "total": 0}
+
+
+async def _stage_counts(order_ids: List[str]) -> dict:
+    """Сводка этапов по разборам страницы. Если запрос упал — список всё равно отдаём, без этапов."""
+    if not order_ids:
+        return {}
+    try:
+        return await razbor.stage_counts(order_ids)
+    except Exception as e:
+        logger.error(f"Stage counts failed: {e}")
+        return {}
+
+
+async def _participants(order_id: str) -> list:
+    """Участники с этапом, строкой из поста, суммой и коробкой + даты добавления и изменения."""
+    rows = await razbor.participants_with_stage(order_id)
+    times = {p.username.lower(): p for p in await ParticipantService.get_participants(order_id)}
+    for r in rows:
+        p = times.get((r.get("username") or "").lower())
+        r["created_at"] = p.created_at if p else None
+        r["updated_at"] = p.updated_at if p else None
+    return to_jsonable(rows)
 
 
 def _validate_order_fields(data: dict, partial: bool) -> tuple:
@@ -76,13 +102,6 @@ def _validate_order_fields(data: dict, partial: bool) -> tuple:
         else:
             clean["country"] = country
 
-    if "status" in data or not partial:
-        status = _match_status(data.get("status"))
-        if not status:
-            errors["status"] = "Выберите статус из списка"
-        else:
-            clean["status"] = status
-
     if "note" in data:
         note = (data.get("note") or "").strip()
         if len(note) > 1000:
@@ -95,14 +114,8 @@ def _validate_order_fields(data: dict, partial: bool) -> tuple:
 
 # --- Заказы ------------------------------------------------------------------------
 
-@router.get("/statuses")
-async def get_statuses(admin: dict = Depends(get_current_admin)):
-    return {"statuses": STATUSES}
-
-
 @router.get("/orders")
 async def list_orders(
-    status: Optional[str] = None,
     country: Optional[str] = None,
     note: Optional[str] = None,
     search: Optional[str] = None,
@@ -112,11 +125,17 @@ async def list_orders(
     admin: dict = Depends(require("orders.view")),
 ):
     orders, total = await OrderService.search_orders(
-        status=status, country=country, note=note, search=search,
+        country=country, note=note, search=search,
         group_id=group_id, limit=limit, offset=offset,
     )
+    counts = await _stage_counts([o.order_id for o in orders])
+    items = []
+    for o in orders:
+        item = _order_json(o)
+        item["stages"] = counts.get(o.order_id) or _empty_stages()
+        items.append(item)
     return {
-        "orders": to_jsonable(orders),
+        "orders": items,
         "total": total,
         "has_more": total > offset + limit,
         "offset": offset,
@@ -145,7 +164,7 @@ async def get_order(order_id: str, admin: dict = Depends(require("orders.view"))
     order = await OrderService.get_order(order_id)
     if not order:
         raise HTTPException(404, "Заказ не найден")
-    participants = await ParticipantService.get_participants(order_id)
+    participants = await _participants(order.order_id)
     async with db.pool.acquire() as conn:
         subs = await conn.fetch(
             """SELECT s.user_id, a.username
@@ -154,11 +173,20 @@ async def get_order(order_id: str, admin: dict = Depends(require("orders.view"))
                    SELECT username FROM addresses WHERE user_id = s.user_id LIMIT 1
                ) a ON TRUE
                WHERE s.order_id = $1""",
-            order_id,
+            order.order_id,
+        )
+        # последний пост разбора в канале оплат (номер сравниваем без дефисов и регистра)
+        post = await conn.fetchrow(
+            """SELECT message_id, posted_at FROM tg_pay_posts
+               WHERE chat = $1 AND regexp_replace(upper(order_id), '[^A-Z0-9]', '', 'g') = $2
+               ORDER BY message_id DESC LIMIT 1""",
+            PAY_CHAT, razbor.norm_order(order.order_id),
         )
     return {
-        "order": to_jsonable(order),
-        "participants": to_jsonable(participants),
+        "order": _order_json(order),
+        "participants": participants,
+        "post_url": f"https://t.me/{PAY_CHAT}/{post['message_id']}" if post else None,
+        "post_at": post["posted_at"].isoformat() if post and post["posted_at"] else None,
         "subscribers": len(subs),
         "subscribers_list": [r["username"] for r in subs if r["username"]],
     }
@@ -176,7 +204,7 @@ async def create_order(request: Request, admin: dict = Depends(require("orders.c
                                                       "errors": {"order_id": "Такой заказ уже есть"},
                                                       "detail": "Заказ с таким номером уже существует"})
 
-    order = Order(note=clean.get("note", ""), **{k: v for k, v in clean.items() if k != "note"})
+    order = _new_order(clean)
     if not await OrderService.add_order(order):
         raise HTTPException(500, "Не удалось создать заказ")
 
@@ -244,22 +272,6 @@ def _order_ids(data: dict) -> List[str]:
     return [str(i) for i in ids]
 
 
-@router.post("/orders/bulk-update-status")
-async def bulk_update_status(request: Request, admin: dict = Depends(require("orders.edit"))):
-    data = await _json(request)
-    ids = _order_ids(data)
-    status = _match_status(data.get("status"))
-    if not status:
-        raise HTTPException(400, "Выберите статус из списка")
-    updated = await OrderService.bulk_update_order_statuses(ids, status)
-    return {
-        "success": True,
-        "message": f"Статус обновлён у {updated} из {len(ids)} заказов",
-        "updated": updated,
-        "errors": 0,
-    }
-
-
 @router.post("/orders/bulk-delete")
 async def bulk_delete(request: Request, admin: dict = Depends(require("orders.delete"))):
     data = await _json(request)
@@ -274,6 +286,29 @@ async def bulk_delete(request: Request, admin: dict = Depends(require("orders.de
         "message": f"Удалено {deleted} из {len(ids)} заказов",
         "deleted": deleted,
         "errors": len(ids) - deleted,
+    }
+
+
+# --- Этапы участников ----------------------------------------------------------------
+
+@router.put("/orders/{order_id}/participants/{username}/received")
+async def set_participant_received(order_id: str, username: str, request: Request,
+                                   admin: dict = Depends(require("participants.edit"))):
+    """Отметить или снять «✅ получил» за клиента (обычно клиент отмечает сам в мини-аппе)."""
+    received = (await _json(request)).get("received")
+    if not isinstance(received, bool):
+        raise HTTPException(400, "Передайте received: true или false")
+    username = username.strip().lstrip("@")
+    if not await razbor.set_received(order_id, username, received):
+        raise HTTPException(404, "Участник не найден")
+    logger.info(f"Participant @{username} in {order_id}: received={received} by {admin['username']}")
+    row = next((p for p in await razbor.participants_with_stage(order_id)
+                if (p.get("username") or "").lower() == username.lower()), None)
+    return {
+        "success": True,
+        "received": received,
+        "participant": to_jsonable(row) if row else None,
+        "message": f"@{username}: отмечено «получил»" if received else f"@{username}: отметка «получил» снята",
     }
 
 
@@ -292,7 +327,6 @@ async def bulk_create(request: Request, admin: dict = Depends(require("orders.cr
     created = []
     for row in rows:
         row = row if isinstance(row, dict) else {}
-        row.setdefault("status", STATUSES[0])
         clean, errors = _validate_order_fields(row, partial=False)
         oid = clean.get("order_id") or row.get("order_id") or "—"
         if errors:
@@ -303,7 +337,7 @@ async def bulk_create(request: Request, admin: dict = Depends(require("orders.cr
             results["duplicates"] += 1
             results["errorList"].append({"order_id": oid, "message": "Заказ уже существует"})
             continue
-        order = Order(note=clean.get("note", ""), **{k: v for k, v in clean.items() if k != "note"})
+        order = _new_order(clean)
         if not await OrderService.add_order(order):
             results["errors"] += 1
             results["errorList"].append({"order_id": oid, "message": "Ошибка базы данных"})
@@ -330,7 +364,6 @@ COLUMN_ALIASES = {
     "order_number": ["order_number", "order_id", "номер", "номер заказа", "заказ"],
     "client_name": ["client_name", "client", "клиент", "клиенты", "участники"],
     "country": ["country", "страна"],
-    "status": ["status", "статус"],
     "note": ["note", "метка", "примечание", "комментарий"],
 }
 
@@ -367,19 +400,15 @@ async def parse_excel(file: UploadFile = File(...), admin: dict = Depends(requir
         number = pick(row, "order_number")
         client = pick(row, "client_name")
         if not number or not client:
+            if number or client:
+                warnings.append(f"Строка {index + 2}: нет {'клиента' if number else 'номера'} — пропущена")
             continue
         country = (pick(row, "country", "CN") or "CN").upper()
-        raw_status = pick(row, "status")
-        matched = _match_status(raw_status)
-        status = matched or STATUSES[0]
-        if raw_status and not matched:
-            warnings.append(f"Строка {index + 2}: статус «{raw_status}» не найден — поставлен «{status}»")
         order_id = number.upper() if number.upper().startswith(f"{country}-") else f"{country}-{number}".upper()
         orders.append({
             "order_id": order_id,
             "client_name": client,
             "country": country,
-            "status": status,
             "note": pick(row, "note"),
         })
 

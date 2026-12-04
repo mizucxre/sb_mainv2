@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from app.database import db
 from app.services.group_service import GroupService
 from app.services.order_service import ParticipantService
+from app.services.razbor import STAGE_EXPR, STAGE_IDS, STAGE_JOIN, stage_totals
 
 from .core import require, to_jsonable
 
@@ -24,30 +25,60 @@ async def list_participants(
     paid: Optional[bool] = None,
     search: Optional[str] = None,
     group_id: Optional[int] = None,
+    stage: Optional[str] = None,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     admin: dict = Depends(require("participants.view")),
 ):
+    """Участники с этапом клиента в разборе (stage: bought | box | received)."""
+    if stage and stage not in STAGE_IDS:
+        raise HTTPException(400, "Неизвестный этап")
     order_ids = None
     if group_id:
         order_ids = await GroupService.get_group_order_ids(group_id)
         if not order_ids:
             return {"participants": [], "total": 0, "has_more": False, "offset": offset, "limit": limit}
-    result = await ParticipantService.get_participants_paginated(
-        order_id=order_id, paid=paid, search=search, order_ids=order_ids, limit=limit, offset=offset,
-    )
+
+    where, params = [], []
+
+    def add(cond, value):
+        params.append(value)
+        where.append(cond.replace("$?", f"${len(params)}"))
+
+    if order_id:
+        add("p.order_id = $?", order_id)
+    if order_ids:
+        add("p.order_id = ANY($?::text[])", list(order_ids))
+    if paid is not None:
+        add("p.paid = $?", paid)
+    if search:
+        add("(p.username ILIKE $? OR p.order_id ILIKE $?)", f"%{search.strip()}%")
+    if stage:
+        add(f"({STAGE_EXPR}) = $?", stage)
+    where_sql = ("WHERE " + " AND ".join(where)) if where else ""
+    count_join = STAGE_JOIN if stage else ""  # этап в счётчике нужен только при фильтре по нему
+
     async with db.pool.acquire() as conn:
+        total = await conn.fetchval(f"SELECT COUNT(*) FROM participants p {count_join} {where_sql}", *params)
+        rows = await conn.fetch(
+            f"""SELECT p.order_id, p.username, p.paid, p.qty, p.received_at, p.created_at, p.updated_at,
+                       {STAGE_EXPR} AS stage, bx.box_id, bx.box_title
+                FROM participants p {STAGE_JOIN}
+                {where_sql}
+                ORDER BY p.updated_at DESC NULLS LAST, p.id DESC
+                LIMIT ${len(params) + 1} OFFSET ${len(params) + 2}""", *params, limit, offset)
         summary = await conn.fetchrow(
             "SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE paid) AS paid FROM participants"
         )
     return {
-        "participants": to_jsonable(result["participants"]),
-        "total": result["total"],
-        "has_more": result["has_more"],
+        "participants": to_jsonable([dict(r) for r in rows]),
+        "total": total,
+        "has_more": (offset + limit) < total,
         "offset": offset,
         "limit": limit,
         "summary": {"total": summary["total"], "paid": summary["paid"],
-                    "unpaid": summary["total"] - summary["paid"]},
+                    "unpaid": summary["total"] - summary["paid"],
+                    "stages": await stage_totals()},
     }
 
 

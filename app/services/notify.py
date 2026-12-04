@@ -118,60 +118,15 @@ def _prune_jobs(keep: int = 50):
 
 # --- Уведомления по заказам -------------------------------------------------------
 
-def order_created_text(order) -> str:
-    return (
-        "📦 <b>Новый заказ создан!</b>\n\n"
-        f"🆔 <b>Order ID:</b> {esc(order.order_id)}\n"
-        f"👤 <b>Клиент:</b> {esc(order.client_name)}\n"
-        f"🌍 <b>Страна:</b> {esc(order.country)}\n"
-        f"📊 <b>Статус:</b> {esc(order.status)}\n\n"
-        "Следите за обновлениями статуса заказа!"
-    )
-
-
-def status_changed_text(order, new_status: str) -> str:
-    return (
-        "🔄 <b>Обновление статуса заказа</b>\n\n"
-        f"📦 <b>Заказ:</b> {esc(order.order_id)}\n"
-        f"👤 <b>Клиент:</b> {esc(order.client_name)}\n"
-        f"🌍 <b>Страна:</b> {esc(order.country)}\n"
-        f"🔄 <b>Новый статус:</b> {esc(new_status)}\n"
-        "\n💡 <i>Следите за обновлениями!</i>"
-    )
-
-
 async def notify_order_created(order, usernames: List[str]):
-    """Сообщить участникам о новом заказе (с кнопкой подписки)."""
+    """Разбор создан в админке: «разбор выкуплен» участникам, которых знает бот."""
     if not usernames:
         return
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-    from app.services.user_service import AddressService
-
-    user_ids = await AddressService.get_user_ids_by_usernames(usernames)
-    if not user_ids:
-        return
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🔔 Подписаться на обновления", callback_data=f"sub:{order.order_id}")]
-    ])
-    await send_many(user_ids, order_created_text(order), reply_markup=keyboard)
-
-
-async def notify_status_changed(order_ids: List[str], new_status: str):
-    """Сообщить подписчикам о смене статуса (вызывается после коммита)."""
-    from app.services.order_service import OrderService
-    from app.services.user_service import SubscriptionService
-
-    for order_id in order_ids:
-        try:
-            subs = await SubscriptionService.get_subscriptions_by_order(order_id)
-            if not subs:
-                continue
-            order = await OrderService.get_order(order_id)
-            if not order:
-                continue
-            await send_many([s.user_id for s in subs], status_changed_text(order, new_status))
-        except Exception as e:
-            logger.error(f"Error sending status notifications for {order_id}: {e}")
+    from app.services import razbor
+    try:
+        await razbor.notify_bought([(order.order_id, u.lstrip("@").lower()) for u in usernames])
+    except Exception as e:
+        logger.error(f"Error notifying participants of {order.order_id}: {e}")
 
 
 def start_job(kind: str, author: str, total: int, worker) -> dict:

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from app.admin.core import ASSET_VERSION, templates
-from app.config import STATUSES
+from app.services.razbor import STAGES
 
 router = APIRouter()
 
@@ -13,7 +13,8 @@ router = APIRouter()
 def _render(request: Request, name: str):
     return templates.TemplateResponse(name, {
         "request": request,
-        "statuses": STATUSES,
+        # демо в блоке «трекинг»: три этапа клиента вместо старых статусов разбора
+        "statuses": [f"{s['emoji']} {s['title']}" for s in STAGES],
         "year": datetime.now().year,
         "asset_version": ASSET_VERSION,
     })

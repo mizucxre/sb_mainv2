@@ -73,19 +73,24 @@
                 </template>
             </div>
 
-            <div x-show="audience === 'status'" x-cloak>
-                <label class="label" for="bc-status">Статус заказов</label>
-                <select id="bc-status" class="select min-h-[44px]" x-model="status">
-                    <option value="">Выберите статус…</option>
-                    <template x-for="s in SB.statuses" :key="s"><option :value="s" :selected="s === status" x-text="s"></option></template>
-                </select>
+            <div x-show="audience === 'stage'" x-cloak>
+                <div class="label">Этап разбора</div>
+                <div class="flex flex-wrap gap-2" role="group" aria-label="Этап разбора">
+                    <template x-for="s in SB.stages" :key="s.id">
+                        <button type="button" class="chip min-h-[44px]" :class="stage === s.id && 'active'"
+                                :aria-pressed="stage === s.id" @click="stage = s.id">
+                            <span x-text="s.emoji"></span><span x-text="s.title"></span>
+                        </button>
+                    </template>
+                </div>
+                <p class="hint">Клиенты, у которых хотя бы один разбор сейчас на этом этапе.</p>
             </div>
 
             <p class="field-error" x-show="countError" x-text="countError"></p>
 
             <div class="flex gap-3 rounded-xl bg-aqua-soft p-3 text-sm font-semibold text-aqua-ink">
                 <i class="fa-solid fa-circle-info mt-0.5"></i>
-                <p>Бот может написать только тем, кто хотя бы раз заполнил адрес в боте. Участники без адреса не получат сообщение — в счётчике они не учитываются.</p>
+                <p>Бот может написать только тем, кто хоть раз запускал бота или заполнил в нём адрес. Остальные не получат сообщение — в счётчике они не учитываются.</p>
             </div>
         </div>
     </section>
@@ -214,7 +219,7 @@
 <script>
 function broadcastPage() {
     const params = new URLSearchParams(location.search);
-    const AUD = ["all", "unpaid", "status"];
+    const AUD = ["all", "unpaid", "stage"];
     const pad = (n) => String(n).padStart(2, "0");
     const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const TAG_ALIAS = { strong: "b", em: "i", ins: "u", strike: "s", del: "s" };
@@ -223,13 +228,13 @@ function broadcastPage() {
         audiences: [
             { key: "all", title: "Все клиенты", desc: "Все, кто заполнил адрес в боте", icon: "fa-users", tone: "bg-primary-soft text-primary" },
             { key: "unpaid", title: "Должники", desc: "Участники с неоплаченными заказами", icon: "fa-hourglass-half", tone: "bg-blush-soft text-blush-ink" },
-            { key: "status", title: "По статусу", desc: "Участники заказов на этапе", icon: "fa-route", tone: "bg-star-soft text-star-ink" },
+            { key: "stage", title: "По этапу", desc: "Клиенты с разбором на этапе", icon: "fa-route", tone: "bg-star-soft text-star-ink" },
         ],
         templates: [
             { title: "Напоминание об оплате", hint: "для должников", icon: "fa-credit-card", tone: "bg-blush-soft text-blush-ink", audience: "unpaid",
               text: "💳 <b>Напоминание об оплате</b>\n\nЗдравствуйте! По вашему заказу ещё не поступила оплата. Пожалуйста, оплатите его в ближайшее время, чтобы мы отправили посылку дальше без задержек.\n\nЕсли вы уже оплатили — просто отправьте чек администратору 💙" },
             { title: "Заказ приехал", hint: "посылка в Казахстане", icon: "fa-house-chimney", tone: "bg-mint-soft text-mint-ink",
-              text: "🏠 <b>Ваш заказ приехал в Казахстан!</b>\n\nМы получили посылку и скоро отправим её по вашему адресу. Следить за статусом можно прямо в боте.\n\nСпасибо, что выбираете SEABLUU 🫧" },
+              text: "🏠 <b>Ваш заказ приехал в Казахстан!</b>\n\nМы получили посылку и скоро отправим её по вашему адресу. Все разборы и коробки — в приложении бота.\n\nСпасибо, что выбираете SEABLUU 🫧" },
             { title: "Задержка доставки", hint: "если что-то пошло не так", icon: "fa-clock", tone: "bg-star-soft text-star-ink",
               text: "⏳ <b>Небольшая задержка</b>\n\nДоставка вашего заказа занимает чуть больше времени, чем мы планировали. Мы держим всё на контроле и сообщим, как только посылка двинется дальше.\n\nСпасибо за терпение 💙" },
             { title: "Новый сбор", hint: "анонс разбора", icon: "fa-star", tone: "bg-aqua-soft text-aqua-ink", audience: "all",
@@ -238,7 +243,7 @@ function broadcastPage() {
 
         audience: AUD.includes(params.get("audience")) ? params.get("audience") : "all",
         groupId: params.get("group_id") || "",
-        status: SB.statuses.includes(params.get("status")) ? params.get("status") : "",
+        stage: SB.stages.some((s) => s.id === params.get("stage")) ? params.get("stage") : "",
         groups: [], groupsLoaded: false, groupsError: "",
         count: null, counting: false, countError: "", _seq: 0,
         message: "", MAX: 4000, mobileTab: "text", nowTime: "",
@@ -250,7 +255,7 @@ function broadcastPage() {
             this.refreshCount = debounce(() => this.loadCount(), 300);
             this.$watch("audience", () => { this.syncUrl(); this.refreshCount(); });
             this.$watch("groupId", () => { this.syncUrl(); this.refreshCount(); });
-            this.$watch("status", () => { this.syncUrl(); this.refreshCount(); });
+            this.$watch("stage", () => { this.syncUrl(); this.refreshCount(); });
 
             this.loadCount();
         },
@@ -258,7 +263,7 @@ function broadcastPage() {
         // ---------- аудитория ----------
         get audienceReady() {
             if (this.audience === "group") return !!this.groupId;
-            if (this.audience === "status") return !!this.status;
+            if (this.audience === "stage") return !!this.stage;
             return true;
         },
         get audienceSummary() {
@@ -266,11 +271,15 @@ function broadcastPage() {
                 const g = this.groups.find((x) => String(x.id) === this.groupId);
                 return g ? `Группа «${g.name}»` : "Группа не выбрана";
             }
-            if (this.audience === "status") return this.status ? statusInfo(this.status).short : "Статус не выбран";
+            if (this.audience === "stage") {
+                if (!this.stage) return "Этап не выбран";
+                const s = stageInfo(this.stage);
+                return `Этап «${s.emoji} ${s.title}»`;
+            }
             return this.audiences.find((a) => a.key === this.audience).title;
         },
         get countLabel() {
-            if (!this.audienceReady) return this.audience === "group" ? "Выберите группу" : "Выберите статус";
+            if (!this.audienceReady) return this.audience === "group" ? "Выберите группу" : "Выберите этап";
             if (this.count === null) return this.counting ? "Считаем…" : "—";
             return `${this.count} ${plural(this.count, "получатель", "получателя", "получателей")}`;
         },
@@ -278,7 +287,7 @@ function broadcastPage() {
             const p = new URLSearchParams();
             if (this.audience !== "all") p.set("audience", this.audience);
             if (this.audience === "group" && this.groupId) p.set("group_id", this.groupId);
-            if (this.audience === "status" && this.status) p.set("status", this.status);
+            if (this.audience === "stage" && this.stage) p.set("stage", this.stage);
             history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : ""));
         },
         async loadCount() {
@@ -287,7 +296,7 @@ function broadcastPage() {
             this.counting = true;
             const p = new URLSearchParams({ audience: this.audience });
             if (this.audience === "group") p.set("group_id", this.groupId);
-            if (this.audience === "status") p.set("status", this.status);
+            if (this.audience === "stage") p.set("stage", this.stage);
             try {
                 const d = await api("/admin/api/broadcast/audience?" + p);
                 if (seq === this._seq) { this.count = d.count; this.countError = ""; }
@@ -356,7 +365,7 @@ function broadcastPage() {
         },
         get sendHint() {
             if (this.jobRunning) return "Дождитесь окончания текущей рассылки";
-            if (!this.audienceReady) return this.audience === "group" ? "Выберите группу" : "Выберите статус";
+            if (!this.audienceReady) return this.audience === "group" ? "Выберите группу" : "Выберите этап";
             if (this.count === 0) return "В этой аудитории нет получателей";
             if (!this.message.trim()) return "Напишите текст сообщения";
             if (this.tooLong) return "Сократите текст";
@@ -374,7 +383,7 @@ function broadcastPage() {
             this.sending = true;
             const body = { audience: this.audience, message: this.message };
             if (this.audience === "group") body.group_id = Number(this.groupId);
-            if (this.audience === "status") body.status = this.status;
+            if (this.audience === "stage") body.stage = this.stage;
             try {
                 const d = await api("/admin/api/broadcast/send", { method: "POST", body });
                 if (!d.job) { toast(d.message || "Получателей не найдено", "info"); return; }

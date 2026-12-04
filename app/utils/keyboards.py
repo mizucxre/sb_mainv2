@@ -8,7 +8,7 @@ from telegram import (
 # Текст кнопок
 BTN_TRACK = "🔍 Отследить разбор"
 BTN_ADDRS = "🏠 Мой адрес"
-BTN_SUBS  = "🔔 Мои подписки"
+BTN_SUBS  = "🦑 Мои разборы"
 BTN_HELP = "❓ Помощь"
 BTN_BOXES = "📦 Мои коробки"
 BTN_BACK = "⬅️ Назад"

@@ -51,6 +51,20 @@ def _amount(line: str) -> Optional[dict]:
     return {"value": nums[-1], "currency": currency}
 
 
+_NUMBERING = re.compile(r"^\s*[-–—•·]?\s*\d{0,2}\s*[.)]?\s*(?=@)")
+
+
+def _client_line(line: str) -> str:
+    """«1. @nick (плюш - 1) - 30 000 тенге ✔️» → «(плюш - 1) - 30 000 тенге»."""
+    text = _NUMBERING.sub("", line)          # номер пункта «1.», «3@», «- @» перед ником
+    text = _USER_RE.sub("", text)
+    for m in PAID_MARKS:
+        text = text.replace(m, "")
+    text = text.replace("️", "").replace("\xa0", " ")
+    text = text.strip(" \t-–—:")
+    return re.sub(r"\s{2,}", " ", text)[:200]
+
+
 def parse_post(text: str) -> Optional[dict]:
     text = text or ""
     if "payment" not in text.lower():
@@ -81,8 +95,11 @@ def parse_post(text: str) -> Optional[dict]:
             name = u.lower()
             if name in IGNORED_USERS:
                 continue
-            p = people.setdefault(name, {"username": name, "qty": 0, "paid_lines": 0, "amounts": []})
+            p = people.setdefault(name, {"username": name, "qty": 0, "paid_lines": 0, "amounts": [], "lines": []})
             p["qty"] += 1
+            desc = _client_line(line)
+            if desc and len(users) == 1 and desc not in p["lines"]:
+                p["lines"].append(desc)
             p["paid_lines"] += 1 if paid else 0
             if amount and len(users) == 1:
                 p["amounts"].append(amount)
@@ -95,6 +112,7 @@ def parse_post(text: str) -> Optional[dict]:
             "username": p["username"], "qty": p["qty"],
             "paid": p["paid_lines"] == p["qty"],
             "amount": totals,
+            "line": "; ".join(p["lines"])[:300] or None,
         })
     return {
         "order_id": f"{country}-{number}",
@@ -108,6 +126,7 @@ def parse_post(text: str) -> Optional[dict]:
 # --- чтение канала ------------------------------------------------------------
 
 _POST_SPLIT = re.compile(r'(?=<div class="tgme_widget_message_wrap)')
+_PHOTO_RE = re.compile(r"tgme_widget_message_photo_wrap[^>]*background-image:url\('([^']+)'\)")
 
 
 def _posts_from_page(doc: str) -> List[dict]:
@@ -122,7 +141,8 @@ def _posts_from_page(doc: str) -> List[dict]:
             text = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", "\n", m.group(1)))).strip()
         d = re.search(r'datetime="([^"]+)"', block)
         out.append({"message_id": int(pid.group(1)), "text": text,
-                    "posted_at": datetime.fromisoformat(d.group(1)) if d else None})
+                    "posted_at": datetime.fromisoformat(d.group(1)) if d else None,
+                    "photos": _PHOTO_RE.findall(block)[:10]})
     return out
 
 

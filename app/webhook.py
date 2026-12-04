@@ -80,6 +80,11 @@ async def on_startup():
         # Кнопка меню «SEABLUU» → мини-апп
         from app.handlers.miniapp_handlers import setup_menu_button
         await setup_menu_button(application.bot)
+
+        # Разборы из канала оплат t.me/seabluupay — сами, каждые 10 минут
+        from app.services import razbor
+        from app.services.notify import run_in_background
+        run_in_background(razbor.sync_loop())
         
         # Запуск Admin Bot (если сконфигурирован)
         from app.admin_bot import start_admin_bot, get_admin_bot_app

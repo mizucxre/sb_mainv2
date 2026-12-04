@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Pangolin&display=swap&subset=cyrillic" rel="stylesheet">
   <link rel="stylesheet" href="/static/site/landing.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/miniapp/app.css?v={{ asset_version }}">
-  <script>window.SB_APP = { statuses: {{ statuses | tojson }}, bot: {{ bot_username | tojson }} };</script>
+  <script>window.SB_APP = { stages: {{ stages | tojson }}, bot: {{ bot_username | tojson }} };</script>
   <script defer src="/static/miniapp/app.js?v={{ asset_version }}"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.5/dist/cdn.min.js"></script>
 </head>
@@ -67,65 +67,69 @@
           <template x-if="!me.user.username">
             <div class="note-card">
               <b>Нет @username в Telegram</b>
-              Разборы ищутся по нику. Добавь username в настройках Telegram и открой приложение заново — а пока можно найти разбор по номеру.
+              Разборы ищутся по нику из поста в канале оплат. Добавь username в настройках Telegram и открой приложение заново.
             </div>
           </template>
 
-          <form class="search" @submit.prevent="findOrder()">
-            <input type="search" x-model="q" placeholder="номер: KR-2563" enterkeyhint="search"
-                   autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Номер разбора">
-            <button class="btn btn-ocean" type="submit" :disabled="finding" aria-label="Найти">🔍</button>
-          </form>
-          <p class="field-error" x-show="findError" x-text="findError"></p>
-
-          <template x-if="found">
-            <div class="list found">
-              <article class="sticker order">
-                <span class="tape"></span>
-                <div x-html="orderCard(found)"></div>
-                <div class="order-foot">
-                  <small>найден по номеру</small>
-                  <button class="bell" :class="found.subscribed && 'on'" @click="toggleSub(found)" x-text="found.subscribed ? '🔔 слежу' : '🔕 следить'"></button>
-                </div>
-              </article>
-            </div>
-          </template>
-
-          <div class="section-head">
-            <span class="kicker">мои разборы</span>
-            <span class="count" x-show="activeOrders.length" x-text="activeOrders.length"></span>
+          <div class="stage-chips" role="tablist" aria-label="Этапы">
+            <template x-for="s in stages" :key="s.id">
+              <button role="tab" :aria-selected="stage === s.id" :class="stage === s.id && 'on'" @click="setStage(s.id)">
+                <span x-text="s.emoji"></span><span x-text="s.title"></span><b x-text="countBy(s.id)"></b>
+              </button>
+            </template>
           </div>
 
-          <template x-if="!me.orders.length">
+          <template x-if="!shownRazbors.length">
             <div class="sticker empty">
-              <p class="hand big">пока не нашла твоих разборов…</p>
-              <p class="muted">Они появятся тут, как только админ добавит тебя в разбор. А уведомления о статусе включаются колокольчиком 🔔</p>
+              <p class="hand big" x-text="emptyText"></p>
+              <p class="muted" x-show="stage === 'bought'">Разборы появляются сами, как только твой ник есть в посте канала оплат 💙</p>
+              <p class="muted" x-show="stage === 'box'">Когда админ соберёт коробку с твоим разбором, он переедет сюда — оплатишь доставку прямо в приложении.</p>
+              <p class="muted" x-show="stage === 'received'">Получила посылку? Нажми «Получил!» на карточке — и разбор переедет сюда.</p>
             </div>
           </template>
 
           <div class="list">
-            <template x-for="o in activeOrders" :key="o.order_id">
-              <article class="sticker order">
-                <div x-html="orderCard(o)"></div>
+            <template x-for="r in shownRazbors" :key="r.order_id">
+              <article class="sticker razbor">
+                <template x-if="r.photos">
+                  <button class="r-photo" @click="openLink(r.post_url)" :aria-label="'Пост разбора ' + r.order_id">
+                    <img :src="'/app/photo/' + r.post_id + '/0'" alt="" loading="lazy" @error="$el.closest('.r-photo').remove()">
+                    <span class="r-more" x-show="r.photos > 1" x-text="'+' + (r.photos - 1) + ' фото'"></span>
+                  </button>
+                </template>
+                <div class="order-head">
+                  <span class="flag" x-text="flag(r.country)"></span>
+                  <b class="oid" x-text="r.order_id"></b>
+                  <span class="chip" x-show="r.qty > 1" x-text="'×' + r.qty"></span>
+                  <span class="chip" :class="r.paid ? 'ok' : 'wait'" x-text="r.paid ? 'оплачено ✓' : (fresh(r) ? 'ждёт оплаты' : 'оплата не отмечена')"></span>
+                </div>
+                <p class="r-line" x-show="r.line || r.amount" x-text="r.line || money(r.amount)"></p>
+
+                <ol class="steps" aria-label="Этап">
+                  <template x-for="(s, i) in stages" :key="s.id">
+                    <li :class="stepClass(r, i)"><i x-text="s.emoji"></i><span x-text="s.title"></span></li>
+                  </template>
+                </ol>
+
+                <template x-if="r.stage === 'box'">
+                  <button class="box-link" @click="go('boxes'); openBox(r.box_id)">
+                    <span>📦 <b x-text="r.box_title"></b></span>
+                    <span class="mini" x-text="{unpaid: 'оплати доставку →', claimed: 'чек на проверке', paid: 'доставка оплачена ✓'}[r.box_item_status] || 'открыть →'"></span>
+                  </button>
+                </template>
+
                 <div class="order-foot">
-                  <small x-text="o.mine ? ('обновлён ' + ago(o.updated_at)) : 'слежу по номеру'"></small>
-                  <button class="bell" :class="o.subscribed && 'on'" @click="toggleSub(o)" x-text="o.subscribed ? '🔔 слежу' : '🔕 следить'"></button>
+                  <small x-text="r.posted_at ? 'пост от ' + day(r.posted_at) : ''"></small>
+                  <template x-if="r.stage !== 'received'">
+                    <button class="bell" @click="setReceived(r, true)" :disabled="r.busy">✅ получил!</button>
+                  </template>
+                  <template x-if="r.stage === 'received'">
+                    <button class="link-btn tiny" @click="setReceived(r, false)" :disabled="r.busy">ещё не получил</button>
+                  </template>
                 </div>
               </article>
             </template>
           </div>
-
-          <template x-if="doneOrders.length">
-            <div>
-              <button class="link-btn" @click="showDone = !showDone"
-                      x-text="(showDone ? 'скрыть' : 'показать') + ' полученные (' + doneOrders.length + ')'"></button>
-              <div class="list" x-show="showDone">
-                <template x-for="o in doneOrders" :key="o.order_id">
-                  <article class="sticker order done"><div x-html="orderCard(o)"></div></article>
-                </template>
-              </div>
-            </div>
-          </template>
         </section>
 
         {# ===================== КОРОБКИ ===================== #}

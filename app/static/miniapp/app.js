@@ -1,14 +1,14 @@
 /* SEABLUU — мини-апп в Telegram. Alpine-компонент miniApp() на <body>. */
 (function () {
-  const CFG = window.SB_APP || { statuses: [], bot: "" };
-  const STATUSES = CFG.statuses;
-  const LAST = STATUSES.length - 1;
+  const CFG = window.SB_APP || { stages: [], bot: "" };
+  const STAGES = CFG.stages;
+  const STAGE_INDEX = Object.fromEntries(STAGES.map((s, i) => [s.id, i]));
   const tg = window.Telegram && window.Telegram.WebApp;
   const FLAGS = { KR: "🇰🇷", CN: "🇨🇳", JP: "🇯🇵", KZ: "🇰🇿" };
   const SIGN = { KZT: "₸", RUB: "₽" };
 
   const PHRASES = {
-    orders: ["тут всё, что едет к тебе 💙", "жми 🔔 — напишу, когда статус сменится", "ищу твои разборы по всему океану"],
+    orders: ["тут всё, что едет к тебе 💙", "получила посылку? жми «получил!»", "разборы сами приплывают из канала оплат"],
     boxes: ["коробки плывут в Казахстан!", "оплати свою часть — и коробка в пути", "чек можно прислать прямо отсюда"],
     address: ["куда везти посылку?", "проверь индекс — почта его любит", "адрес видят только админы"],
     admin: ["админка без пароля ✨", "привет, капитан!"],
@@ -28,9 +28,8 @@
   window.miniApp = () => ({
     bot: CFG.bot,
     state: "loading", error: "", me: null,
-    tab: "orders", box: null, showDone: false,
+    tab: "orders", box: null, stage: "bought", stages: STAGES,
     scene: "hello", say: "привет! ныряю за твоими разборами…", boop: false,
-    q: "", found: null, finding: false, findError: "",
     file: null, filePreview: null, uploading: false,
     addr: {}, editAddr: false, saving: false, addrError: "",
     entering: false,
@@ -54,6 +53,7 @@
       try {
         this.me = await this.api("/app/api/me");
         this.state = "ready";
+        if (!this.countBy("bought") && this.countBy("box")) this.stage = "box";
         const name = (this.me.user.first_name || "").split(" ")[0];
         this.scene = "hello";
         this.say = name ? `привет, ${name}!` : "привет!";
@@ -71,6 +71,7 @@
       const go = params.get("go") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
       if (go === "admin" && this.me.is_admin) this.go("admin");
       else if (go === "boxes" || go === "address") this.go(go);
+      else if (STAGE_INDEX[go] !== undefined) this.setStage(go);
       else if (/^box-\d+$/.test(go)) { this.go("boxes"); this.openBox(+go.slice(4)); }
       else if (this.unpaidBoxes) { this.say += " коробка ждёт оплату 📦"; }
     },
@@ -118,54 +119,44 @@
     },
 
     // ---------- разборы ----------
-    get activeOrders() { return (this.me ? this.me.orders : []).filter((o) => o.status !== STATUSES[LAST]); },
-    get doneOrders() { return (this.me ? this.me.orders : []).filter((o) => o.status === STATUSES[LAST]); },
     get unpaidBoxes() { return this.me ? this.me.boxes.filter((b) => b.unpaid).length : 0; },
-
-    orderCard(o) {
-      const idx = STATUSES.indexOf(o.status);
-      const done = idx === LAST;
-      const bar = STATUSES.map((_, i) => `<i class="${done ? "done" : i <= idx ? "on" : ""}"></i>`).join("");
-      let chip = "";
-      if (o.paid === true) chip = '<span class="chip ok">оплачено ✓</span>';
-      else if (o.paid === false) chip = '<span class="chip wait">не оплачено</span>';
-      const step = idx >= 0 ? `<small class="step">шаг ${idx + 1} из ${LAST + 1}</small>` : "";
-      return `<div class="order-head"><span class="flag">${FLAGS[(o.country || "").toUpperCase()] || "🌊"}</span>`
-        + `<b class="oid">${esc(o.order_id)}</b>${o.qty > 1 ? `<span class="chip">×${esc(o.qty)}</span>` : ""}${chip}</div>`
-        + `<div class="order-status">${esc(o.status || "статус уточняется")}</div>`
-        + `<div class="track-bar" aria-hidden="true">${bar}</div>${step}`;
+    countBy(id) { return (this.me ? this.me.razbors : []).filter((r) => r.stage === id).length; },
+    get shownRazbors() { return (this.me ? this.me.razbors : []).filter((r) => r.stage === this.stage); },
+    get emptyText() {
+      return { bought: "пока не нашла твоих разборов…", box: "в коробках пока пусто 📦", received: "здесь будут полученные 💌" }[this.stage];
     },
-
-    async findOrder() {
-      const q = this.q.trim();
-      this.findError = "";
-      if (!q) return;
-      this.finding = true;
-      this.scene = "search";
-      try {
-        this.found = await this.api("/app/api/order?q=" + encodeURIComponent(q));
-        this.say = "нашла! 🎉";
-        haptic("note");
-      } catch (e) {
-        this.found = null;
-        this.findError = e.message;
-        this.say = "хм, такого номера не вижу";
-        haptic("note", "error");
-      }
-      this.finding = false;
+    setStage(id) {
+      if (this.stage !== id) haptic("tap");
+      this.stage = id;
+      this.say = { bought: "это уже выкуплено для тебя 🛒", box: "эти едут в коробке — оплати доставку", received: "уже у тебя дома 💙" }[id];
+      this.scene = { bought: "search", box: "box", received: "heart" }[id];
     },
+    stepClass(r, i) {
+      const cur = STAGE_INDEX[r.stage];
+      return i < cur || r.stage === "received" ? "done" : i === cur ? "on" : "";
+    },
+    flag(c) { return FLAGS[(c || "").toUpperCase()] || "🌊"; },
+    // свежий пост (≤ 14 дней): «ждёт оплаты»; старше — мягче «оплата не отмечена»
+    fresh(r) { const t = r.posted_at || r.joined_at; return !!t && Date.now() - new Date(t).getTime() < 14 * 864e5; },
+    day(iso) { return iso ? new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) : ""; },
 
-    async toggleSub(o) {
-      const on = !o.subscribed;
+    async setReceived(r, received) {
+      if (received && !(await this.ask(`Разбор ${r.order_id} у тебя на руках?`))) return;
+      r.busy = true;
       try {
-        await this.api("/app/api/subscribe", { method: "POST", body: { order_id: o.order_id, on } });
-        o.subscribed = on;
-        const same = this.me.orders.find((x) => x.order_id === o.order_id);
-        if (same) same.subscribed = on;
-        else if (on) this.me.orders.unshift({ ...o, mine: false });
+        await this.api("/app/api/received", { method: "POST", body: { order_id: r.order_id, received } });
+        r.stage = received ? "received" : (r.box_id ? "box" : "bought");
+        r.received_at = received ? new Date().toISOString() : null;
         haptic("note");
-        this.toast(on ? "Напишу в бот, когда статус сменится 🔔" : "Больше не пишу про этот разбор");
+        if (received) {
+          this.scene = "party";
+          this.say = "ура, посылка дома! 🎉";
+          this.confetti();
+        } else {
+          this.toast("Вернула разбор в " + (r.box_id ? "«оплата коробки»" : "«выкуплен»"));
+        }
       } catch (e) { this.toast(e.message, true); }
+      r.busy = false;
     },
 
     // ---------- коробки ----------

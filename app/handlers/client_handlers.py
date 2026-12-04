@@ -4,7 +4,12 @@ from telegram.ext import ContextTypes, CommandHandler, MessageHandler, filters
 
 from app.utils.helpers import reply_animated, reply_markdown_animated
 from app.utils.keyboards import MAIN_KB, BACK_KB
-from app.services.user_service import AddressService, SubscriptionService
+from telegram.constants import ParseMode
+
+from app.handlers.miniapp_handlers import open_app_kb
+from app.services import razbor
+from app.services.notify import esc
+from app.services.user_service import AddressService
 from app.services.order_service import OrderService
 from app.utils.validators import extract_order_id, normalize_phone, validate_postcode
 from app.models import Address
@@ -15,7 +20,7 @@ logger = logging.getLogger(__name__)
 CLIENT_ALIASES = {
     "track": {"🔍 отследить разбор", "отследить разбор"},
     "addrs": {"🏠 мой адрес", "мой адрес", "мои адреса"}, 
-    "subs": {"🔔 мои подписки", "мои подписки"},
+    "subs": {"🦑 мои разборы", "мои разборы", "🔔 мои подписки", "мои подписки"},
     "help": {"❓ помощь", "помощь"},
     "back": {"⬅️ назад", "назад", "back"},
 }
@@ -23,17 +28,14 @@ CLIENT_ALIASES = {
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Команда /start"""
     hello = (
-        "✨ Привет! Я *SEABLUU* Helper — помогу отследить разборы, адреса и подписки.\n\n"
+        "✨ Привет! Я *SEABLUU* Helper — твои разборы, коробки и адрес в одном месте.\n\n"
         "*Что умею:*\n"
-        "• 🔍 Отследить разбор — статус вашего заказа.\n"
-        "Для того чтобы чтобы найти ваш разбор, используйте CN(кит разбор) и KR(кор разбор).\n"
-        "Пример:\n"
-        "CN-(номер вашего разбора)\n"
-        "KR-(номер вашего разбора)\n\n"
-        "Пишите только по 1 запросу!\n\n"
-        "• 🔔 Подписки — уведомлю, когда статус заказа изменится.\n"
-        "• 🏠 Мои адреса — сохраню/обновлю адрес для доставки.\n\n"
-        "Если что-то пошло не так — нажми «Помощь»"
+        "• 🦑 Мои разборы — всё, что выкуплено для тебя. Появляются сами, как только твой ник "
+        "есть в посте канала оплат, и я сразу напишу.\n"
+        "• 📦 Мои коробки — оплата доставки в Казахстан и чек.\n"
+        "• 🔍 Отследить разбор — по номеру, например CN-2591 или KR-1525.\n"
+        "• 🏠 Мой адрес — куда везти посылку.\n\n"
+        "Получила посылку — отметь «получил» в приложении 💙"
     )
     await reply_markdown_animated(update, context, hello, reply_markup=MAIN_KB)
     from app.handlers.miniapp_handlers import open_app_kb
@@ -153,30 +155,34 @@ async def handle_client_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
         reply_markup=MAIN_KB,
     )
 
-async def query_status(update: Update, context: ContextTypes.DEFAULT_TYPE, order_id: str):
-    """Запрос статуса заказа"""
-    order_id = extract_order_id(order_id) or order_id
-    order = await OrderService.get_order(order_id)
-    
-    if not order:
-        await reply_animated(update, context, "🙈 Такой заказ не найден. Проверьте номер или повторите позже.")
-        return
-    
-    status = order.status or "статус не указан"
-    origin = order.origin or ""
-    txt = f"📦 Заказ *{order_id}*\nСтатус: *{status}*"
-    if origin:
-        txt += f"\nСтрана/источник: {origin}"
+FLAGS = {"KR": "🇰🇷", "CN": "🇨🇳", "JP": "🇯🇵", "US": "🇺🇸"}
 
-    # Проверка подписки
-    is_subscribed = await SubscriptionService.is_subscribed(update.effective_user.id, order_id)
-    if is_subscribed:
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔕 Отписаться", callback_data=f"unsub:{order_id}")]])
-    else:
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔔 Подписаться на обновления", callback_data=f"sub:{order_id}")]])
-    
-    await reply_markdown_animated(update, context, txt, reply_markup=kb)
+
+async def query_status(update: Update, context: ContextTypes.DEFAULT_TYPE, order_id: str):
+    """Разбор по номеру: есть ли он и на каком этапе у этого клиента."""
+    order_id = extract_order_id(order_id) or order_id.strip().upper()
+    order = await OrderService.get_order(order_id)
     context.user_data["mode"] = None
+    if not order:
+        await reply_animated(update, context, "🙈 Такой разбор не найден. Номер пишется так: CN-2591 или KR-1525.",
+                             reply_markup=MAIN_KB)
+        return
+    user = update.effective_user
+    mine = [r for r in await razbor.client_razbors(user.username or "") if r["order_id"] == order.order_id]
+    text = f"📦 <b>Разбор {esc(order.order_id)}</b> {FLAGS.get((order.country or '').upper(), '')}"
+    if mine:
+        r = mine[0]
+        st = next(s for s in razbor.STAGES if s["id"] == r["stage"])
+        text += f"\nТвой этап: {st['emoji']} <b>{esc(st['title'])}</b>"
+        if r.get("line"):
+            text += f"\n{esc(r['line'])}"
+        text += "\n" + ("✔️ оплата отмечена" if r["paid"] else "⏳ оплата ещё не отмечена")
+        if r.get("post_url"):
+            text += f'\n<a href="{esc(r["post_url"])}">пост в канале оплат</a>'
+    else:
+        text += "\nТвоего ника в этом разборе нет. Если это ошибка — напиши админу."
+    await update.message.reply_text(text, parse_mode=ParseMode.HTML, disable_web_page_preview=True,
+                                    reply_markup=open_app_kb("📱 Мои разборы"))
 
 async def show_addresses(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Показать адрес пользователя"""
@@ -237,13 +243,14 @@ async def show_help_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     help_text = (
         "📘 *Помощь по боту SEABLUU Helper*\n\n"
         "*Основные функции:*\n"
-        "• 🔍 *Отследить разбор* — проверяет статус заказа по номеру (например, CN-12345)\n"
-        "• 🏠 *Мой адрес* — управление адресом доставки\n"
-        "• 🔔 *Мои подписки* — список отслеживаемых заказов\n\n"
-        "*Как использовать:*\n"
-        "1. Нажмите кнопку 🔍 Отследить разбор\n"
-        "2. Введите номер заказа\n"
-        "3. Для подписки на обновления нажмите кнопку под статусом\n\n"
+        "• 🦑 *Мои разборы* — всё, что выкуплено для тебя, по этапам: выкуплен → оплата коробки → получил\n"
+        "• 📦 *Мои коробки* — оплата доставки и чек\n"
+        "• 🔍 *Отследить разбор* — по номеру (например, CN-2591)\n"
+        "• 🏠 *Мой адрес* — адрес доставки\n\n"
+        "*Как это работает:*\n"
+        "1. Твой ник появляется в посте канала оплат — разбор сам приезжает сюда, я пишу\n"
+        "2. Разбор попал в коробку — оплати доставку в «Мои коробки»\n"
+        "3. Посылка у тебя — отметь «получил» в приложении\n\n"
         "*Полезные ссылки:*\n"
         "• Телеграм-канал: @seabluushop\n"
         "• Техническая поддержка: @sb_bot_manager\n"
@@ -251,34 +258,31 @@ async def show_help_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await reply_markdown_animated(update, context, help_text, reply_markup=MAIN_KB)
 
 async def show_subscriptions(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Показать подписки пользователя"""
-    user_id = update.effective_user.id
-    subs = await SubscriptionService.list_subscriptions(user_id)
-    
-    if not subs:
-        await reply_animated(update, context, "Пока нет подписок. Отследите заказ и нажмите «Подписаться».", reply_markup=MAIN_KB)
+    """«Мои разборы»: разборы клиента по этапам (выкуплен → оплата коробки → получил)."""
+    user = update.effective_user
+    if not user.username:
+        await reply_animated(update, context, "Разборы ищутся по @username, а у тебя он не указан 🙈\n"
+                             "Добавь username в настройках Telegram и нажми кнопку ещё раз.", reply_markup=MAIN_KB)
         return
-    
-    txt_lines = []
-    kb_rows = []
-    
-    for s in subs:
-        order_id = s.order_id
-        # Получаем актуальный статус заказа из базы данных
-        order = await OrderService.get_order(order_id)
-        if order:
-            current_status = order.status or "—"
-        else:
-            current_status = "—"
-        
-        txt_lines.append(f"• {order_id} — последний статус: {current_status}")
-        kb_rows.append([InlineKeyboardButton(f"🗑 Отписаться от {order_id}", callback_data=f"unsub:{order_id}")])
-    
-    # Добавляем кнопку назад в главное меню
-    kb_rows.append([InlineKeyboardButton("⬅️ Назад", callback_data="back")])
-    
-    await reply_animated(update, context, "🔔 Ваши подписки:\n" + "\n".join(txt_lines), 
-                        reply_markup=InlineKeyboardMarkup(kb_rows))
+    items = await razbor.client_razbors(user.username)
+    if not items:
+        await reply_animated(update, context, "Пока не вижу твоих разборов в канале оплат.\n"
+                             "Как только твой ник появится в посте @seabluupay — разбор приедет сюда, и я напишу 💙",
+                             reply_markup=MAIN_KB)
+        return
+    lines = []
+    for st in razbor.STAGES:
+        group = [r for r in items if r["stage"] == st["id"]]
+        if not group:
+            continue
+        lines.append(f"\n{st['emoji']} <b>{esc(st['title'])}</b> — {len(group)}")
+        for r in group[:8]:
+            paid = " · ✔️" if r["paid"] else (" · ⏳ не оплачен" if st["id"] == "bought" else "")
+            lines.append(f"• {esc(r['order_id'])} {FLAGS.get((r['country'] or '').upper(), '')}{paid}")
+        if len(group) > 8:
+            lines.append(f"  …и ещё {len(group) - 8}")
+    await update.message.reply_text("🦑 <b>Мои разборы</b>\n" + "\n".join(lines) + "\n\nФото, суммы и «получил» — в приложении 👇",
+                                    parse_mode=ParseMode.HTML, reply_markup=open_app_kb("📱 Открыть разборы"))
 
 def register(application):
     """Регистрация клиентских хэндлеров"""

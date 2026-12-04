@@ -44,6 +44,15 @@
                 <button class="tab flex-1 min-h-[40px]" :class="f.paid === t.value && 'active'" role="tab" :aria-selected="f.paid === t.value" @click="setPaid(t.value)" x-text="t.label"></button>
             </template>
         </div>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Этап">
+            <button type="button" class="chip min-h-[40px]" :class="!f.stage && 'active'" :aria-pressed="!f.stage" @click="setStage('')">Все этапы</button>
+            <template x-for="s in SB.stages" :key="s.id">
+                <button type="button" class="chip min-h-[40px]" :class="f.stage === s.id && 'active'" :aria-pressed="f.stage === s.id" @click="setStage(s.id)">
+                    <span x-text="s.emoji"></span><span x-text="s.title"></span>
+                    <span class="tabular opacity-70" x-show="summary && summary.stages" x-text="summary?.stages?.[s.id] ?? ''"></span>
+                </button>
+            </template>
+        </div>
         <div class="flex flex-col gap-3 lg:flex-row">
             <div class="flex gap-2 lg:flex-1">
                 <div class="input-icon flex-1">
@@ -95,13 +104,14 @@
                         {% endif %}
                         <th>Участник</th>
                         <th>Заказ</th>
+                        <th>Этап</th>
                         <th>Оплата</th>
                         <th>Добавлен</th>
                     </tr>
                 </thead>
                 <tbody>
                     <template x-if="loading && !rows.length">
-                        <template x-for="i in 6"><tr><td colspan="5"><div class="skeleton h-9"></div></td></tr></template>
+                        <template x-for="i in 6"><tr><td colspan="6"><div class="skeleton h-9"></div></td></tr></template>
                     </template>
                     <template x-for="p in rows" :key="key(p)">
                         <tr :class="selected.includes(key(p)) && 'is-selected'">
@@ -115,6 +125,11 @@
                                 </a>
                             </td>
                             <td><a :href="`/admin/orders/${encodeURIComponent(p.order_id)}`" class="mono font-bold text-primary hover:underline" x-text="p.order_id"></a></td>
+                            <td>
+                                <span :class="stageBadge(p.stage)" :title="stageTitle(p)">
+                                    <span x-text="stageInfo(p.stage).emoji"></span><span x-text="stageInfo(p.stage).title"></span>
+                                </span>
+                            </td>
                             <td>
                                 {% if can_edit %}
                                 <button class="badge min-h-[30px] cursor-pointer px-3 transition hover:brightness-95" :class="p.paid ? 'badge-success' : 'badge-pink'"
@@ -150,6 +165,11 @@
                             <span>·</span>
                             <span x-text="fmtDate(p.created_at)"></span>
                         </div>
+                        <div class="mt-1">
+                            <span :class="stageBadge(p.stage)" :title="stageTitle(p)">
+                                <span x-text="stageInfo(p.stage).emoji"></span><span x-text="stageInfo(p.stage).title"></span>
+                            </span>
+                        </div>
                     </div>
                     {% if can_edit %}
                     <button class="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold transition active:scale-95"
@@ -170,7 +190,7 @@
             <div class="empty-state">
                 <img src="/admin/static/img/jelly.webp" alt="">
                 <h3 x-text="filterActive ? 'Никого не нашлось' : 'Участников пока нет'"></h3>
-                <p x-text="filterActive ? (f.paid === 'false' && !f.search && !f.order_id ? 'Все оплатили — ура!' : 'Попробуйте изменить фильтры или поиск.') : 'Участники появляются, когда в поле «Клиенты» заказа указаны @username.'"></p>
+                <p x-text="filterActive ? (f.paid === 'false' && !f.search && !f.order_id && !f.stage ? 'Все оплатили — ура!' : 'Попробуйте изменить фильтры или поиск.') : 'Участники появляются, когда в поле «Клиенты» заказа указаны @username.'"></p>
                 <button class="btn-secondary mt-4" x-show="filterActive" @click="resetFilters()">Сбросить фильтры</button>
             </div>
         </template>
@@ -226,7 +246,7 @@
                             <label class="label" for="reminder-text">Текст сообщения</label>
                             <textarea id="reminder-text" class="textarea" rows="5" maxlength="4000" x-model="rem.message" :class="rem.error && 'is-invalid'" @input="rem.error = ''"></textarea>
                             <p class="field-error" x-show="rem.error" x-text="rem.error"></p>
-                            <p class="hint" x-show="!rem.error">Одно и то же сообщение получат все выбранные. Дойдёт только тем, кто писал боту (заполнил адрес).</p>
+                            <p class="hint" x-show="!rem.error">Одно и то же сообщение получат все выбранные. Дойдёт только тем, кто запускал бота.</p>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -256,7 +276,7 @@
                                 <div class="text-xs font-bold text-danger-ink">ошибка</div>
                             </div>
                         </div>
-                        <p class="hint" x-show="rem.result.not_found">«Нет связи с ботом» — эти пользователи ни разу не писали боту и не заполнили адрес. Напишите им в Telegram вручную.</p>
+                        <p class="hint" x-show="rem.result.not_found">«Нет связи с ботом» — эти клиенты ни разу не запускали бота. Напишите им в Telegram вручную.</p>
                         <p class="hint" x-show="rem.result.failed">«Ошибка» — обычно пользователь заблокировал бота.</p>
                     </div>
                     <div class="modal-footer">
@@ -283,6 +303,7 @@ function participantsPage() {
             paid: paidParam === "true" || paidParam === "false" ? paidParam : "",
             group_id: params.get("group_id") || "",
             order_id: params.get("order_id") || "",
+            stage: SB.stages.some((s) => s.id === params.get("stage")) ? params.get("stage") : "",
         },
         paidTabs: [
             { value: "", label: "Все" },
@@ -329,7 +350,13 @@ function participantsPage() {
         reload() { this.offset = 0; this.selected = []; this.syncUrl(); this.load(); },
         page(dir) { this.offset = Math.max(0, this.offset + dir * this.limit); this.load(); window.scrollTo({ top: 0, behavior: "smooth" }); },
         setPaid(v) { if (this.f.paid !== v) { this.f.paid = v; this.reload(); } },
-        resetFilters() { this.f = { search: "", paid: "", order_id: "" }; this.reload(); },
+        setStage(v) { if (this.f.stage !== v) { this.f.stage = v; this.reload(); } },
+        resetFilters() { this.f = { search: "", paid: "", order_id: "", stage: "" }; this.reload(); },
+        stageTitle(p) {
+            if (p.stage === "received") return p.received_at ? "Получил " + fmtDate(p.received_at) : "";
+            if (p.stage === "box") return p.box_title ? "Коробка «" + p.box_title + "»" : "";
+            return "Есть в посте канала оплат";
+        },
         toggleAll(on) {
             const keys = this.unpaidOnPage.map((p) => this.key(p));
             this.selected = on ? [...new Set([...this.selected, ...keys])] : this.selected.filter((k) => !keys.includes(k));

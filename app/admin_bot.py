@@ -267,21 +267,9 @@ async def get_user_id_by_username(username: str):
     return None
 
 def setup_scheduler():
-    # Saturday 16:00
-    scheduler.add_job(
-        send_weekly_reminder,
-        CronTrigger(day_of_week='sat', hour=16, minute=0),
-        id='weekly_reminder',
-        replace_existing=True
-    )
-    
-    # Daily check (e.g. at 10:00)
-    scheduler.add_job(
-        check_stale_orders,
-        CronTrigger(hour=10, minute=0),
-        id='daily_check',
-        replace_existing=True
-    )
+    # Напоминания «обновите статусы» и проверка «застрявших» заказов по статусу отключены:
+    # статусов разборов больше нет — разборы и этапы клиентов идут из канала оплат (app/services/razbor.py).
+    pass
 
 async def send_weekly_reminder():
     if not ADMIN_GROUP_ID or not admin_bot_app:

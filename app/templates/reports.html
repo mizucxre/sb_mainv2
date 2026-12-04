@@ -78,35 +78,59 @@
     </section>
 
     <div class="grid gap-4 xl:grid-cols-5">
-        {# ---------- Статусы ---------- #}
+        {# ---------- Этапы клиентов ---------- #}
         <section class="card min-w-0 xl:col-span-3">
             <div class="card-header">
                 <div>
-                    <h2 class="card-title">Распределение по статусам</h2>
-                    <p class="text-xs text-ink-3">В порядке пути заказа</p>
+                    <h2 class="card-title">Этапы клиентов</h2>
+                    <p class="text-xs text-ink-3" x-text="data ? `${stageTotal} ${plural(stageTotal, 'участие', 'участия', 'участий')} в разборах: выкуплен → оплата коробки → получил` : 'Загружаем…'"></p>
                 </div>
             </div>
-            <div class="card-pad space-y-1">
-                <template x-if="!data"><div class="space-y-3"><template x-for="i in 7"><div class="skeleton h-8"></div></template></div></template>
-                <template x-for="(row, i) in statusRows" :key="row.status">
-                    <a {% if can("orders.view") %}:href="'/admin/orders?status=' + encodeURIComponent(row.status)"{% endif %}
-                       class="flex min-h-[44px] items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-2">
-                        <span class="w-6 shrink-0 text-center text-base" x-text="statusInfo(row.status).emoji || '•'"></span>
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="truncate text-[13px] font-bold text-ink-2" x-text="statusInfo(row.status).short"></span>
-                                <span class="shrink-0 text-sm font-extrabold tabular text-ink">
-                                    <span x-text="row.count"></span>
-                                    <span class="ml-1 text-xs font-bold text-ink-3" x-text="pct(row.count, data.total_orders) + '%'"></span>
-                                </span>
+            <div class="card-pad">
+                <template x-if="!data"><div class="space-y-3"><template x-for="i in 3"><div class="skeleton h-8"></div></template></div></template>
+                <div class="space-y-1" x-show="data">
+                    <template x-for="s in SB.stages" :key="s.id">
+                        <a {% if can("participants.view") %}:href="'/admin/participants?stage=' + s.id"{% endif %}
+                           class="flex min-h-[44px] items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-2">
+                            <span class="w-6 shrink-0 text-center text-base" x-text="s.emoji"></span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="truncate text-[13px] font-bold text-ink-2" x-text="s.title"></span>
+                                    <span class="shrink-0 text-sm font-extrabold tabular text-ink">
+                                        <span x-text="stageCount(s.id)"></span>
+                                        <span class="ml-1 text-xs font-bold text-ink-3" x-text="pct(stageCount(s.id), stageTotal) + '%'"></span>
+                                    </span>
+                                </div>
+                                <div class="mt-1 h-2 overflow-hidden rounded-full bg-surface-3">
+                                    <div class="h-full rounded-full transition-all duration-700" :class="STAGE_BAR[s.id]"
+                                         :style="`width: ${stageCount(s.id) ? Math.max(3, Math.round(stageCount(s.id) / stageMax * 100)) : 0}%`"></div>
+                                </div>
                             </div>
-                            <div class="mt-1 h-2 overflow-hidden rounded-full bg-surface-3">
-                                <div class="h-full rounded-full transition-all duration-700"
-                                     :class="row.final ? 'bg-mint' : (row.unknown ? 'bg-ink-3' : 'bg-gradient-to-r from-aqua to-ocean-500')"
-                                     :style="`width: ${row.count ? Math.max(3, Math.round(row.count / statusMax * 100)) : 0}%`"></div>
-                            </div>
+                        </a>
+                    </template>
+                </div>
+
+                <template x-if="data && stageCountries.length">
+                    <div class="mt-4 border-t border-line pt-4">
+                        <div class="mb-2 flex items-center gap-3 text-xs font-extrabold uppercase tracking-wider text-ink-3">
+                            <span class="min-w-0 flex-1">По странам</span>
+                            <template x-for="s in SB.stages" :key="s.id">
+                                <span class="w-14 text-right" :title="s.title" x-text="s.emoji"></span>
+                            </template>
                         </div>
-                    </a>
+                        <div class="space-y-2">
+                            <template x-for="c in stageCountries" :key="c.code">
+                                <div class="flex items-center gap-3">
+                                    <span class="country-tag shrink-0" :data-c="c.code" x-text="c.code"></span>
+                                    <span class="min-w-0 flex-1 truncate text-sm font-bold text-ink" x-text="countryName(c.code)"></span>
+                                    <template x-for="s in SB.stages" :key="s.id">
+                                        <span class="w-14 text-right text-sm font-extrabold tabular"
+                                              :class="c[s.id] ? 'text-ink' : 'text-ink-3'" x-text="c[s.id] || 0"></span>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
                 </template>
             </div>
         </section>
@@ -182,19 +206,20 @@
                     <span class="stat-icon shrink-0 bg-primary-soft text-primary"><i class="fa-solid fa-box"></i></span>
                     <div class="min-w-0">
                         <h3 class="card-title">Заказы</h3>
-                        <p class="text-xs text-ink-3">С числом участников и оплат</p>
+                        <p class="text-xs text-ink-3">С участниками, оплатами и этапами</p>
                     </div>
                 </div>
                 <div class="mt-3 grid grid-cols-2 gap-2">
-                    <select class="select min-h-[44px]" x-model="exp.status" aria-label="Статус">
-                        <option value="">Все статусы</option>
-                        <template x-for="s in SB.statuses" :key="s"><option :value="s" x-text="statusInfo(s).short"></option></template>
+                    <select class="select min-h-[44px]" x-model="exp.stage" aria-label="Есть клиенты на этапе">
+                        <option value="">Все этапы</option>
+                        <template x-for="s in SB.stages" :key="s.id"><option :value="s.id" x-text="`${s.emoji} ${s.title}`"></option></template>
                     </select>
                     <select class="select min-h-[44px]" x-model="exp.country" aria-label="Страна">
                         <option value="">Все страны</option>
                         <template x-for="c in exportCountries" :key="c"><option :value="c" x-text="countryName(c)"></option></template>
                     </select>
                 </div>
+                <p class="hint" x-show="exp.stage">Только разборы, где есть клиенты на этом этапе</p>
                 <button class="btn-primary mt-3 min-h-[44px] w-full" :disabled="busy === 'orders'" @click="exportReport('orders')">
                     <i class="fa-solid" :class="busy === 'orders' ? 'fa-spinner fa-spin' : 'fa-file-arrow-down'"></i>Скачать
                 </button>
@@ -228,9 +253,9 @@ function reportsPage() {
 
     return {
         data: null, loading: false, selDay: null, busy: "",
-        exp: { status: "", country: "" },
+        exp: { stage: "", country: "" },
         exports: [
-            { type: "participants", title: "Участники", desc: "Все участники заказов и оплаты", icon: "fa-user-group", iconClass: "bg-aqua-soft text-aqua-ink" },
+            { type: "participants", title: "Участники", desc: "Все участники, оплаты и этапы", icon: "fa-user-group", iconClass: "bg-aqua-soft text-aqua-ink" },
             { type: "unpaid", title: "Должники", desc: "Только неоплаченные участия", icon: "fa-hourglass-half", iconClass: "bg-blush-soft text-blush-ink" },
             { type: "full", title: "Полный отчёт", desc: "Заказы и участники на двух листах", icon: "fa-file-excel", iconClass: "bg-mint-soft text-mint-ink" },
         ],
@@ -246,12 +271,12 @@ function reportsPage() {
             const d = this.data || {};
             return [
                 { label: "Всего заказов", value: d.total_orders, hint: "за всё время", icon: "fa-boxes-stacked", iconClass: "bg-primary-soft text-primary" },
-                { label: "В работе", value: d.active_orders, hint: "ещё не получены", icon: "fa-truck-fast", iconClass: "bg-aqua-soft text-aqua-ink" },
-                { label: "Получены", value: d.completed_orders, hint: "доставлены заказчику", icon: "fa-circle-check", iconClass: "bg-mint-soft text-mint-ink" },
+                { label: "В работе", value: d.active_orders, hint: "получили ещё не все", icon: "fa-truck-fast", iconClass: "bg-aqua-soft text-aqua-ink" },
+                { label: "Получены", value: d.completed_orders, hint: "все клиенты получили", icon: "fa-circle-check", iconClass: "bg-mint-soft text-mint-ink" },
                 { label: "За 7 дней", value: d.orders_last_7_days, hint: "новых заказов", icon: "fa-bolt", iconClass: "bg-star-soft text-star-ink" },
                 { label: "Участники", value: d.unique_participants, hint: "уникальных @username", icon: "fa-user-group", iconClass: "bg-primary-soft text-primary" },
                 { label: "Ждут оплаты", value: d.payment_stats?.unpaid, hint: "неоплаченных участий", icon: "fa-hourglass-half", iconClass: "bg-blush-soft text-blush-ink" },
-                { label: "Подписки", value: d.total_subscriptions, hint: "на статусы заказов", icon: "fa-bell", iconClass: "bg-star-soft text-star-ink" },
+                { label: "В боте", value: d.bot_users, hint: "запускали бота", icon: "fa-robot", iconClass: "bg-star-soft text-star-ink" },
                 { label: "Клиенты", value: d.total_clients, hint: "заполнили адрес в боте", icon: "fa-heart", iconClass: "bg-blush-soft text-blush-ink" },
             ];
         },
@@ -282,17 +307,14 @@ function reportsPage() {
             return long ? `${d} ${MONTHS[m - 1]}` : `${pad(d)}.${pad(m)}`;
         },
 
-        // ---------- статусы ----------
-        get statusRows() {
-            if (!this.data) return [];
-            const st = this.data.status_stats || {};
-            const last = SB.statuses.length - 1;
-            const rows = SB.statuses.map((s, i) => ({ status: s, count: st[s] || 0, final: i === last }));
-            Object.keys(st).filter((s) => !SB.statuses.includes(s))
-                .forEach((s) => rows.push({ status: s, count: st[s], unknown: true }));
-            return rows;
+        // ---------- этапы клиентов ----------
+        STAGE_BAR: { bought: "bg-gradient-to-r from-aqua to-ocean-500", box: "bg-star", received: "bg-mint" },
+        stageCount(id) { return this.data?.stage_stats?.[id] || 0; },
+        get stageTotal() { return SB.stages.reduce((sum, s) => sum + this.stageCount(s.id), 0); },
+        get stageMax() { return Math.max(1, ...SB.stages.map((s) => this.stageCount(s.id))); },
+        get stageCountries() {
+            return Object.entries(this.data?.stage_by_country || {}).map(([code, c]) => ({ code, ...c }));
         },
-        get statusMax() { return Math.max(1, ...this.statusRows.map((r) => r.count)); },
 
         // ---------- оплаты и страны ----------
         get paidPercent() {
@@ -314,7 +336,7 @@ function reportsPage() {
         async exportReport(type) {
             const p = new URLSearchParams();
             if (type === "orders") {
-                if (this.exp.status) p.set("status", this.exp.status);
+                if (this.exp.stage) p.set("stage", this.exp.stage);
                 if (this.exp.country) p.set("country", this.exp.country);
             }
             this.busy = type;

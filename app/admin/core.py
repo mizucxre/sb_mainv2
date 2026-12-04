@@ -9,7 +9,6 @@ from typing import Optional
 from fastapi import Depends, HTTPException, Request
 from fastapi.templating import Jinja2Templates
 
-from app.config import STATUSES
 from app.services.admin_service import AdminService
 from app.services.role_service import RoleService
 from app.utils.security import verify_token
@@ -25,27 +24,10 @@ ASSET_VERSION = str(int(time.time()))  # сброс кеша статики пр
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 
-def _status_meta(status: str) -> dict:
-    """Порядковый номер статуса и «тон» бейджа для UI."""
-    try:
-        idx = STATUSES.index(status)
-    except ValueError:
-        return {"index": -1, "tone": "neutral", "progress": 0}
-    last = max(len(STATUSES) - 1, 1)
-    if idx == last:
-        tone = "success"
-    elif idx <= 2:
-        tone = "info"
-    elif idx <= 5:
-        tone = "sea"
-    else:
-        tone = "warn"
-    return {"index": idx, "tone": tone, "progress": round(idx / last * 100)}
-
+from app.services.razbor import STAGES  # noqa: E402  этапы клиента вместо статусов разбора
 
 templates.env.globals.update(
-    STATUSES=STATUSES,
-    status_meta=_status_meta,
+    STAGES=STAGES,
     asset_version=ASSET_VERSION,
 )
 
@@ -128,7 +110,7 @@ def render(request: Request, template: str, admin: Optional[dict] = None, page: 
         "current_page": page,
         "super_admin_role": SUPER_ADMIN_ROLE,
         "can": (lambda perm: has_perm(admin, perm)) if admin else (lambda perm: False),
-        "statuses": STATUSES,
+        "stages": STAGES,
     }
     ctx.update(context)
     return templates.TemplateResponse(template, ctx)
